@@ -1,0 +1,637 @@
+import {
+  ArrowUpRight, BadgeCheck, Banknote, Bell, Camera, Eye, EyeOff, Car, Check, ChevronDown, ChevronRight,
+  Clock, CreditCard, FileText, Fingerprint, Flame, Gauge, House, KeyRound, LifeBuoy, LogOut, Mail, Moon,
+  PieChart, Plus, ShieldCheck, Smartphone, Sparkles, Trash2, UserRound, Utensils, Wallet, Wifi, X,
+  type LucideIcon,
+} from 'lucide-react'
+import { Fragment, type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { useNavigate } from 'react-router'
+import './dashboard.css'
+
+const categories = { Food: Utensils, Transport: Car, 'Airtime & Data': Wifi, Other: CreditCard }
+type Category = keyof typeof categories
+const categoryColors: Record<Category, string> = { Food: '#299565', Transport: '#e99b45', 'Airtime & Data': '#8570cb', Other: '#4b96c0' }
+type Expense = { id: string; name: string; category: Category; amount: number; minutes: number }
+const lagosClock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lagos' })
+function dayMinutes(time: number) {
+  const [hours, minutes] = lagosClock.format(time).split(':').map(Number)
+  return hours * 60 + minutes
+}
+function expenseTime(minutes: number) {
+  return `${Math.floor(minutes / 60) % 12 || 12}:${String(minutes % 60).padStart(2, '0')} ${minutes < 720 ? 'AM' : 'PM'}`
+}
+const demoStart = dayMinutes(Date.now())
+const demoExpenses: Expense[] = [
+  { id: 'lunch', name: 'Lunch', category: 'Food', amount: 150000, minutes: Math.max(0, demoStart - 45) },
+  { id: 'transport', name: 'Transport', category: 'Transport', amount: 120000, minutes: Math.max(0, demoStart - 180) },
+  { id: 'data', name: 'Mobile data', category: 'Airtime & Data', amount: 80000, minutes: Math.max(0, demoStart - 240) },
+]
+const account = { name: 'Ada Bello', displayName: 'Ada', email: 'ada@example.com', initials: 'AB' }
+const initialDailyLimit = 1_000_000
+const streakDays = 7
+const paceScore = 85
+const appVersion = '0.1.0'
+const currencies = {
+  NGN: { label: 'Nigerian naira', symbol: '₦' },
+  USD: { label: 'US dollar', symbol: '$' },
+  GBP: { label: 'British pound', symbol: '£' },
+  EUR: { label: 'Euro', symbol: '€' },
+} as const
+type CurrencyCode = keyof typeof currencies
+const resetTimes = {
+  '00:00': '12:00 AM',
+  '06:00': '6:00 AM',
+  '12:00': '12:00 PM',
+} as const
+type ResetTime = keyof typeof resetTimes
+const money = (amount: number, code: CurrencyCode = 'NGN', digits = 2) =>
+  `${currencies[code].symbol}${new Intl.NumberFormat('en-NG', { maximumFractionDigits: digits }).format(Math.abs(amount) / 100)}`
+const today = new Date()
+const todayShort = new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).format(today)
+const todayLong = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }).format(today)
+const sections = [
+  { label: 'Home', icon: House },
+  { label: 'Expenses', icon: CreditCard },
+  { label: 'Insights', icon: PieChart },
+  { label: 'Profile', icon: UserRound },
+] as const
+type Section = typeof sections[number]['label']
+type Dialog = 'expense' | 'displayName' | 'email' | 'dailyLimit' | 'currency' | 'resetTime'
+  | 'password' | 'devices' | 'logoutAll' | 'terms' | 'privacy' | 'delete'
+const dialogTitles: Record<Dialog, string> = {
+  expense: 'Add expense',
+  displayName: 'Display name',
+  email: 'Email address',
+  dailyLimit: 'Daily limit',
+  currency: 'Currency',
+  resetTime: 'When the day resets',
+  password: 'Change password',
+  devices: 'Active devices',
+  logoutAll: 'Log out of all devices?',
+  terms: 'Terms',
+  privacy: 'Privacy',
+  delete: 'Delete account?',
+}
+
+const weekday = new Intl.DateTimeFormat('en-NG', { weekday: 'short', timeZone: 'Africa/Lagos' })
+const fullWeekday = new Intl.DateTimeFormat('en-NG', { weekday: 'long', timeZone: 'Africa/Lagos' })
+const quickCategories = [{ category: 'Food', label: 'Food' }, { category: 'Transport', label: 'Transport' }, { category: 'Airtime & Data', label: 'Airtime' }] as const
+const pastWeek = [74, 112, 62, 71, 58, 83]
+const paceLabels = { steady: 'On pace', ahead: 'Slightly ahead', over: 'Over pace' }
+
+export function DashboardPage() {
+  const navigate = useNavigate()
+  const [expenses, setExpenses] = useState(demoExpenses)
+  const [section, setSection] = useState<Section>('Home')
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
+  const [dialog, setDialog] = useState<Dialog | null>(null)
+  const [selectedCategory, setSelectedCategory] = useState<Category>()
+  const [reveal, setReveal] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0)
+  const [result, setResult] = useState('')
+  const [affordability, setAffordability] = useState<{ text: string; over: boolean }>()
+  const [displayName, setDisplayName] = useState(account.displayName)
+  const [email, setEmail] = useState(account.email)
+  const [photo, setPhoto] = useState<string>()
+  const [dailyLimit, setDailyLimit] = useState(initialDailyLimit)
+  const [currency, setCurrency] = useState<CurrencyCode>('NGN')
+  const [resetTime, setResetTime] = useState<ResetTime>('00:00')
+  const [reminders, setReminders] = useState(true)
+  const [biometric, setBiometric] = useState(false)
+  const [settingsMessage, setSettingsMessage] = useState('')
+  const modal = useRef<HTMLDialogElement>(null)
+  const main = useRef<HTMLElement>(null)
+  const photoInput = useRef<HTMLInputElement>(null)
+  const spent = expenses.reduce((sum, expense) => sum + expense.amount, 0)
+  const remaining = dailyLimit - spent
+  const dark = theme === 'dark'
+  const formatMoney = (amount: number) => money(amount, currency)
+  let cumulative = 0
+  const breakdown = (Object.keys(categories) as Category[]).map(category => {
+    const total = expenses.filter(expense => expense.category === category).reduce((sum, expense) => sum + expense.amount, 0)
+    const start = cumulative
+    cumulative += total
+    return { category, total, segment: `${categoryColors[category]} ${100 * start / spent}% ${100 * cumulative / spent}%` }
+  }).filter(item => item.total > 0)
+  const [balanceVisible,setBalanceVisible] = useState(true)
+  const [now,setNow] = useState(Date.now)
+  useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 30000); return () => window.clearInterval(timer) }, [])
+  const percent = spent / dailyLimit * 100
+
+
+  const minutes = dayMinutes(now)
+  const expected = minutes / 1440 * 100
+  const pace = percent > 100 || percent - expected >= 18 ? 'over' : percent - expected >= 8 ? 'ahead' : 'steady'
+  const greeting = minutes < 720 ? 'Good morning' : minutes < 1080 ? 'Good afternoon' : 'Good evening'
+  const week = [...pastWeek, percent]
+  const streak = pastWeek.length - pastWeek.map(day => day >= 100).lastIndexOf(true) - 1
+  useEffect(() => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const start = performance.now()
+    let frame = 0
+    function animate(time: number) {
+      const progress = Math.min(1, (time - start) / 640)
+      setReveal(1 - (1 - progress) ** 3)
+      if (progress < 1) frame = requestAnimationFrame(animate)
+    }
+    frame = requestAnimationFrame(animate)
+    return () => cancelAnimationFrame(frame)
+  }, [])
+
+  useEffect(() => {
+    if (dialog && !modal.current?.open) modal.current?.showModal()
+  }, [dialog])
+
+  function toggleTheme() {
+    const next = dark ? 'light' : 'dark'
+    document.documentElement.dataset.theme = next
+    setTheme(next)
+    try {
+      localStorage.setItem('daily-pace-theme', next)
+    } catch {
+      // The theme still applies for this visit.
+    }
+  }
+
+  function selectSection(next: Section) {
+    if (next === section) return
+    setSection(next)
+    main.current?.focus({ preventScroll: true })
+    window.scrollTo(0, 0)
+  }
+
+  function signOut(everywhere = false) {
+    modal.current?.close()
+    navigate('/login', { state: { email, signedOutEverywhere: everywhere } })
+  }
+
+  function openDialog(next: Dialog, category?: Category) {
+    setDialog(next)
+    setSelectedCategory(category)
+    setResult('')
+    setSettingsMessage('')
+  }
+
+  function updateDisplayName(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const name = String(new FormData(event.currentTarget).get('displayName') ?? '').trim()
+    if (!name) {
+      setSettingsMessage('Enter a display name.')
+      return
+    }
+    setDisplayName(name)
+    modal.current?.close()
+  }
+
+  function updateEmail(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const next = String(new FormData(event.currentTarget).get('email') ?? '').trim()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next)) {
+      setSettingsMessage('Enter a valid email address.')
+      return
+    }
+    setEmail(next)
+    modal.current?.close()
+  }
+
+  function updateDailyLimit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const amount = Math.round(Number(new FormData(event.currentTarget).get('limit')) * 100)
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      setSettingsMessage('Enter a daily limit above zero.')
+      return
+    }
+    setDailyLimit(amount)
+    modal.current?.close()
+  }
+
+  function changePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setSettingsMessage('Password changes are not connected in this preview.')
+  }
+
+  function deleteAccount() {
+    modal.current?.close()
+    navigate('/')
+  }
+
+  function saveAmount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = new FormData(event.currentTarget)
+    const amount = Math.round(Number(data.get('amount')) * 100)
+    if (!Number.isSafeInteger(amount) || amount <= 0) return
+
+    const name = String(data.get('name') ?? '').trim()
+    const category = String(data.get('category') ?? '')
+    if (!name || !Object.hasOwn(categories, category)) {
+      setResult('Enter an expense name and choose a category.')
+      return
+    }
+    const expense = { id: crypto.randomUUID(), name, category: category as Category, amount, minutes: dayMinutes(Date.now()) }
+    setExpenses(current => [expense, ...current])
+    setAffordability(undefined)
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) navigator.vibrate?.(16)
+    modal.current?.close()
+  }
+
+  function checkAmount(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const amount = Math.round(Number(new FormData(event.currentTarget).get('amount')) * 100)
+    if (!Number.isSafeInteger(amount) || amount <= 0) return
+    setAffordability(amount <= remaining
+      ? { text: `Fits today’s limit. You’d have ${formatMoney(remaining - amount)} left.`, over: false }
+      : { text: `That’s ${formatMoney(amount - remaining)} over today’s limit.`, over: true })
+  }
+
+  return (
+    <div className="pace-dashboard" data-home={section === 'Home' || undefined}>
+      <nav className="dash-nav" aria-label="Dashboard">
+        {sections.map(({ label, icon: Icon }, index) => (
+          <Fragment key={label}>
+            {index === 2 && (
+              <button className="dash-nav-add" type="button" onClick={() => openDialog('expense')}>
+                <Plus size={22} aria-hidden="true" /> <span>Add expense</span>
+              </button>
+            )}
+            <button type="button" aria-current={section === label ? 'page' : undefined} onClick={() => selectSection(label)}>
+              <Icon size={20} aria-hidden="true" /> <span>{label}</span>
+            </button>
+          </Fragment>
+        ))}
+      </nav>
+      <main className="dash-main" tabIndex={-1} ref={main}>
+        {section !== 'Home' && section !== 'Profile' && <div className="dash-intro"><h1>{section}</h1></div>}
+
+        {section === 'Home' && (
+          <>
+            <section className="dash-hero" aria-labelledby="allowance-title">
+              <div className="dash-hero-inner">
+              <h1>{greeting}, {displayName}.</h1>
+              <div className="dash-allowance-top">
+                  <div><h2 id="allowance-title">{remaining < 0 ? "Over your daily limit" : "Available to spend today"}</h2><p className="dash-balance" aria-hidden="true">{balanceVisible ? formatMoney(reveal < 1 ? Math.round(remaining * reveal / 100) * 100 : remaining) : '••••••'}</p>
+                  <p className="sr-only">{balanceVisible ? formatMoney(remaining) : 'Amount hidden'}</p>
+                </div><button className="dash-icon dash-visibility" type="button" aria-label={balanceVisible ? "Hide balance" : "Show balance"} onClick={() => setBalanceVisible(!balanceVisible)}>{balanceVisible ? <Eye size={19}/> : <EyeOff size={19}/>}</button></div>
+              {balanceVisible && (<div className="dash-budget" data-pace={pace}>
+                  <div className="dash-budget-label"><span>{formatMoney(spent)} of {formatMoney(dailyLimit)} spent</span><span className="dash-pace-chip">{pace === 'steady' && <Check size={14} aria-hidden="true" />}{paceLabels[pace]}</span></div>
+                  <div className="dash-pace-track" role="img" aria-label={`Spending is ${Math.round(percent)} percent of the daily limit. Pace target for this time is ${Math.round(expected)} percent.`}>
+                    <span className="dash-pace-fill" style={{ width: `${Math.min(100, percent) * reveal}%` }} />
+                    <span className="dash-pace-marker" style={{ left: `${expected}%` }} />
+                  </div>
+                  <p className="dash-marker-key"><span aria-hidden="true" /> Pace target for this time of day</p>
+                </div>
+              )}
+              <form className="dash-afford" onSubmit={checkAmount}>
+                <label htmlFor="afford-amount">Can I afford this?</label>
+                <div className="dash-afford-control">
+                  <span aria-hidden="true">₦</span>
+                  <input id="afford-amount" name="amount" type="number" inputMode="decimal" min="0.01" max="1000000000" step="0.01" required placeholder="Enter amount" onChange={() => setAffordability(undefined)} />
+                  <button className="welcome-action welcome-action-primary" type="submit">Check<span className="sr-only"> amount</span></button>
+                </div>
+                {affordability && <p className="dash-afford-result" data-over={affordability.over || undefined} role="status">{affordability.text}</p>}
+              </form>
+              </div>
+            </section>
+            <div className="dash-home-body">
+            <dl className="dash-home-metrics">
+              <div><dt>Spending streak</dt><dd>{streakDays} days</dd></div>
+              <div><dt>Pace Score</dt><dd>{paceScore}/100</dd></div>
+            </dl>
+            <section className="dash-quick" aria-labelledby="actions-title">
+              <h2 id="actions-title">Quick add</h2>
+              <div className="dash-chips">
+                {quickCategories.map(({ category, label }) => {
+                  const Icon = categories[category]
+                  return <button type="button" key={category} onClick={() => openDialog('expense', category)}><Icon size={17} aria-hidden="true" />{label}</button>
+                })}
+                <button type="button" onClick={() => openDialog('expense')}><Plus size={17} aria-hidden="true" />Add expense</button>
+              </div>
+            </section>
+            <section className="dash-week" aria-labelledby="pace-title">
+              <div className="dash-section-heading">
+                <h2 id="pace-title">Your week</h2>
+                <p className="dash-streak"><Sparkles size={16} aria-hidden="true" />{streak} days under limit</p>
+              </div>
+              <ol className="dash-week-bars">
+                {week.map((value, index) => {
+                  const today = index === 6
+                  const day = now - (6 - index) * 86_400_000
+                  return (
+                    <li key={index} data-today={today || undefined} data-pace={today ? pace : value > 100 ? 'over' : 'steady'}>
+                      <span className="sr-only">{fullWeekday.format(day)}, {Math.round(value)}% of daily limit used</span>
+                      <span className="dash-week-track" aria-hidden="true"><span style={{ height: `${Math.max(3, Math.min(100, value / 1.2))}%` }} /></span>
+                      <span aria-hidden="true">{today ? 'Today' : weekday.format(day)}</span>
+                    </li>
+                  )
+                })}
+              </ol>
+            </section>
+            <section className="dash-expenses"><div className="dash-section-heading">
+                <h2 id="recent-title">Recent expenses</h2><button type="button" className="dash-link" onClick={() => selectSection("Expenses")}>View all</button>
+              </div>
+              <p className="dash-expense-date">Today</p>
+              <ExpenseList expenses={expenses.slice(0, 4)} money={formatMoney} />
+            </section>
+            <p className="dash-demo">Demo dashboard · Sample data for this visit</p>
+            </div>
+          </>
+        )}
+
+        {section === 'Expenses' && (
+          <section className="dash-expenses">
+            <div className="dash-section-heading"><h2>Today’s expenses</h2><button className="dash-link" type="button" onClick={() => openDialog('expense')}>Add expense</button></div>
+            <ExpenseList expenses={expenses} money={formatMoney} />
+          </section>
+        )}
+        {section === 'Insights' && (
+          <section className="dash-expenses">
+            <h2>Spending by category</h2>
+            <div className="dash-report">
+            <div className="dash-ring" style={{ background: spent ? `conic-gradient(${breakdown.map(item => item.segment).join(', ')})` : undefined }}>
+              <div><span>Spent today</span><strong>{formatMoney(spent)}</strong></div>
+            </div>
+            <dl className="dash-insights">
+              {breakdown.map(({ category, total }) => <div key={category}><dt><i style={{ background: categoryColors[category] }} />{category}</dt><dd>{formatMoney(total)}</dd></div>)}
+            </dl>
+            </div>
+          </section>
+        )}
+        {section === 'Profile' && (
+          <div className="pace-profile">
+            <header className="profile-identity">
+              <div className="profile-photo">
+                {photo
+                  ? <img src={photo} alt={`${account.name} profile`} />
+                  : <span aria-hidden="true">{account.initials}</span>}
+                <button
+                  className="profile-photo-edit"
+                  type="button"
+                  onClick={() => photoInput.current?.click()}
+                  aria-label="Change profile photo"
+                >
+                  <Camera size={15} aria-hidden="true" />
+                </button>
+                <input
+                  ref={photoInput}
+                  className="sr-only"
+                  type="file"
+                  accept="image/*"
+                  aria-label="Upload profile photo"
+                  onChange={event => {
+                    const file = event.currentTarget.files?.[0]
+                    if (file) setPhoto(URL.createObjectURL(file))
+                    event.currentTarget.value = ''
+                  }}
+                />
+              </div>
+              <h1>{account.name}</h1>
+              <p className="profile-email">
+                {email}
+                <span className="profile-verified" title="Email verified">
+                  <BadgeCheck size={16} aria-hidden="true" /><span className="sr-only">Email verified</span>
+                </span>
+              </p>
+              <ul className="profile-stats">
+                <li><Flame size={15} aria-hidden="true" />{streakDays}-day streak</li>
+                <li><Gauge size={15} aria-hidden="true" />Pace score {paceScore}/100</li>
+              </ul>
+            </header>
+
+            <section className="settings-section" aria-labelledby="account-title">
+              <h2 id="account-title">Account</h2>
+              <div className="settings-group">
+                <SettingsRow icon={UserRound} label="Display name" value={displayName} onClick={() => openDialog('displayName')} />
+                <SettingsRow icon={Mail} label="Email" value={email} onClick={() => openDialog('email')} />
+              </div>
+            </section>
+
+            <section className="settings-section" aria-labelledby="budget-title">
+              <h2 id="budget-title">Budget</h2>
+              <div className="settings-group">
+                <SettingsRow icon={Wallet} label="Daily limit" value={formatMoney(dailyLimit)} onClick={() => openDialog('dailyLimit')} />
+                <SettingsRow icon={Banknote} label="Currency" value={`${currency} (${currencies[currency].symbol})`} onClick={() => openDialog('currency')} />
+                <SettingsRow icon={Clock} label="Day resets" value={resetTimes[resetTime]} onClick={() => openDialog('resetTime')} />
+              </div>
+            </section>
+
+            <section className="settings-section" aria-labelledby="preferences-title">
+              <h2 id="preferences-title">Preferences</h2>
+              <div className="settings-group">
+                <SettingsRow icon={Moon} label="Dark mode" switchState={dark} onClick={toggleTheme} />
+                <SettingsRow icon={Bell} label="Daily reminders" switchState={reminders} onClick={() => setReminders(current => !current)} />
+              </div>
+            </section>
+
+            <section className="settings-section" aria-labelledby="security-title">
+              <h2 id="security-title">Security</h2>
+              <div className="settings-group">
+                <SettingsRow icon={KeyRound} label="Change password" onClick={() => openDialog('password')} />
+                <SettingsRow icon={Fingerprint} label="Biometric lock" switchState={biometric} onClick={() => setBiometric(current => !current)} />
+                <SettingsRow icon={Smartphone} label="Active devices" value="2 devices" onClick={() => openDialog('devices')} />
+                <SettingsRow icon={LogOut} label="Log out of all devices" onClick={() => openDialog('logoutAll')} />
+              </div>
+            </section>
+
+            <section className="settings-section" aria-labelledby="about-title">
+              <h2 id="about-title">About</h2>
+              <div className="settings-group">
+                <a className="settings-row" href="mailto:hello@dailypace.app">
+                  <LifeBuoy className="settings-icon" size={18} aria-hidden="true" />
+                  <span className="settings-key">Help and feedback</span>
+                  <ChevronRight className="settings-chevron" size={17} aria-hidden="true" />
+                </a>
+                <SettingsRow icon={FileText} label="Terms" onClick={() => openDialog('terms')} />
+                <SettingsRow icon={ShieldCheck} label="Privacy" onClick={() => openDialog('privacy')} />
+              </div>
+            </section>
+
+            <div className="profile-footer">
+              <button className="profile-logout" type="button" onClick={() => signOut()}>
+                <LogOut size={17} aria-hidden="true" />Log out
+              </button>
+              <button className="profile-delete" type="button" onClick={() => openDialog('delete')}>
+                <Trash2 size={17} aria-hidden="true" />Delete account
+              </button>
+              <p className="profile-version">Daily Pace v{appVersion}</p>
+            </div>
+          </div>
+        )}
+        {section !== 'Home' && section !== 'Profile' && <p className="dash-demo">Demo dashboard · Sample data for this visit</p>}
+      </main>
+      <dialog ref={modal} className="dash-dialog" aria-labelledby="dash-dialog-title" onClose={() => setDialog(null)}>
+        <div className="dash-section-heading">
+          <h2 id="dash-dialog-title">{dialog ? dialogTitles[dialog] : 'Add expense'}</h2>
+          <button className="dash-icon" type="button" onClick={() => modal.current?.close()} aria-label="Close"><X size={20} /></button>
+        </div>
+        {dialog === 'expense' && (
+          <form key={dialog} className="dash-dialog-form" onSubmit={saveAmount}>
+            <label>Expense name<input name="name" defaultValue={selectedCategory ?? ''} required maxLength={72} /></label>
+            <label>Category<select name="category" defaultValue={selectedCategory}>{Object.keys(categories).map(category => <option key={category}>{category}</option>)}</select></label>
+            <label>Amount ({currencies[currency].symbol})<input name="amount" type="number" inputMode="decimal" min="0.01" max="1000000000" step="0.01" required /></label>
+            <button className="welcome-action welcome-action-primary" type="submit">Save expense</button>
+            {result && <p className="dash-result" role="status">{result}</p>}
+          </form>
+        )}
+        {dialog === 'displayName' && (
+          <form key={dialog} className="dash-dialog-form" onSubmit={updateDisplayName}>
+            <label>Display name<input name="displayName" type="text" autoComplete="nickname" defaultValue={displayName} maxLength={30} required /></label>
+            <p className="settings-dialog-note">This is the name shown across Daily Pace.</p>
+            {settingsMessage && <p className="dash-result" role="status">{settingsMessage}</p>}
+            <button className="welcome-action welcome-action-primary" type="submit">Save display name</button>
+          </form>
+        )}
+        {dialog === 'email' && (
+          <form key={dialog} className="dash-dialog-form" onSubmit={updateEmail}>
+            <label>Email address<input name="email" type="email" autoComplete="email" inputMode="email" defaultValue={email} required /></label>
+            {settingsMessage && <p className="dash-result" role="status">{settingsMessage}</p>}
+            <button className="welcome-action welcome-action-primary" type="submit">Save email</button>
+          </form>
+        )}
+        {dialog === 'dailyLimit' && (
+          <form key={dialog} className="dash-dialog-form" onSubmit={updateDailyLimit}>
+            <label>Amount per day ({currencies[currency].symbol})<input name="limit" type="number" inputMode="decimal" min="1" step="0.01" defaultValue={dailyLimit / 100} required /></label>
+            <p className="settings-dialog-note">Your limit refreshes at {resetTimes[resetTime]}. Spent today and the daily pace update everywhere.</p>
+            {settingsMessage && <p className="dash-result" role="status">{settingsMessage}</p>}
+            <button className="welcome-action welcome-action-primary" type="submit">Save daily limit</button>
+          </form>
+        )}
+        {dialog === 'currency' && (
+          <div className="settings-dialog">
+            <div className="settings-choices" role="radiogroup" aria-label="Currency">
+              {(Object.keys(currencies) as CurrencyCode[]).map(code => (
+                <button
+                  key={code}
+                  className="settings-choice"
+                  type="button"
+                  role="radio"
+                  aria-checked={currency === code}
+                  data-selected={currency === code || undefined}
+                  onClick={() => { setCurrency(code); modal.current?.close() }}
+                >
+                  <span className="settings-choice-symbol" aria-hidden="true">{currencies[code].symbol}</span>
+                  <span className="settings-choice-label"><strong>{code}</strong><small>{currencies[code].label}</small></span>
+                  {currency === code && <Check size={18} aria-hidden="true" />}
+                </button>
+              ))}
+            </div>
+            <p className="settings-dialog-note">Display currency only. Amounts in this demo are not converted.</p>
+          </div>
+        )}
+        {dialog === 'resetTime' && (
+          <div className="settings-dialog">
+            <div className="settings-choices" role="radiogroup" aria-label="Daily reset time">
+              {(Object.keys(resetTimes) as ResetTime[]).map(time => (
+                <button
+                  key={time}
+                  className="settings-choice"
+                  type="button"
+                  role="radio"
+                  aria-checked={resetTime === time}
+                  data-selected={resetTime === time || undefined}
+                  onClick={() => { setResetTime(time); modal.current?.close() }}
+                >
+                  <span className="settings-choice-label"><strong>{resetTimes[time]}</strong><small>Africa/Lagos · Fresh daily limit</small></span>
+                  {resetTime === time && <Check size={18} aria-hidden="true" />}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {dialog === 'password' && (
+          <form key={dialog} className="dash-dialog-form" onSubmit={changePassword}>
+            <label>Current password<input name="current" type="password" autoComplete="current-password" required /></label>
+            <label>New password<input name="next" type="password" autoComplete="new-password" minLength={8} required /></label>
+            <button className="welcome-action welcome-action-primary" type="submit">Update password</button>
+            {settingsMessage && <p className="dash-result" role="status">{settingsMessage}</p>}
+          </form>
+        )}
+        {dialog === 'devices' && (
+          <div className="settings-dialog">
+            <ul className="device-list">
+              <li className="device-item">
+                <span className="device-icon" aria-hidden="true"><Smartphone size={18} /></span>
+                <span className="device-copy"><strong>This device</strong><small>Lagos, Nigeria · Active now</small></span>
+                <span className="device-badge">Current</span>
+              </li>
+              <li className="device-item">
+                <span className="device-icon" aria-hidden="true"><Smartphone size={18} /></span>
+                <span className="device-copy"><strong>Chrome on Windows</strong><small>Lagos, Nigeria · 2 days ago</small></span>
+              </li>
+            </ul>
+            <div className="profile-dialog-actions">
+              <button className="welcome-action welcome-action-secondary" type="button" onClick={() => modal.current?.close()}>Done</button>
+            </div>
+          </div>
+        )}
+        {dialog === 'logoutAll' && (
+          <div className="profile-dialog">
+            <p className="profile-dialog-copy">You’ll be signed out everywhere you’re using Daily Pace and will need your password to get back in.</p>
+            <div className="profile-dialog-actions">
+              <button className="welcome-action welcome-action-secondary" type="button" onClick={() => modal.current?.close()}>Cancel</button>
+              <button className="welcome-action welcome-action-primary" type="button" onClick={() => signOut(true)}>Log out everywhere</button>
+            </div>
+          </div>
+        )}
+        {dialog === 'terms' && (
+          <div className="profile-dialog">
+            <p className="settings-dialog-copy">Daily Pace is a demo budgeting experience. The account, expenses and progress in this preview are sample data, and nothing here is financial advice.</p>
+            <div className="profile-dialog-actions">
+              <button className="welcome-action welcome-action-secondary" type="button" onClick={() => modal.current?.close()}>Close</button>
+            </div>
+          </div>
+        )}
+        {dialog === 'privacy' && (
+          <div className="profile-dialog">
+            <p className="settings-dialog-copy">Your settings stay in this browser tab while you use the demo. Your theme choice is saved locally on this device, and no account details are sent to a server.</p>
+            <div className="profile-dialog-actions">
+              <button className="welcome-action welcome-action-secondary" type="button" onClick={() => modal.current?.close()}>Close</button>
+            </div>
+          </div>
+        )}
+        {dialog === 'delete' && (
+          <div className="profile-dialog">
+            <p className="profile-dialog-copy">This removes {account.name}, the sample expenses and every setting from this demo. This can’t be undone.</p>
+            <div className="profile-dialog-actions">
+              <button className="welcome-action welcome-action-secondary" type="button" onClick={() => modal.current?.close()}>Keep account</button>
+              <button className="profile-danger-button" type="button" onClick={deleteAccount}>Delete account</button>
+            </div>
+          </div>
+        )}
+      </dialog>
+    </div>
+  )
+}
+
+function ExpenseList({ expenses, compact, money }: { expenses: Expense[]; compact?: boolean; money: (amount: number) => string }) {
+  return (
+    <ul className="dash-expense-list">
+      {expenses.map(({ id, name, category, amount, minutes }) => {
+        const Icon = categories[category]
+        return <li key={id}><span className="dash-expense-icon" data-category={category}><Icon size={19} aria-hidden="true" /></span><span className="dash-expense-label"><strong>{name}</strong><span>{category}{!compact && ` · ${expenseTime(minutes)}`}</span></span><strong className="dash-expense-amount">{money(amount)}</strong></li>
+      })}
+    </ul>
+  )
+}
+
+function SettingsRow({ icon: Icon, label, value, switchState, onClick }: {
+  icon: LucideIcon
+  label: string
+  value?: ReactNode
+  switchState?: boolean
+  onClick: () => void
+}) {
+  return (
+    <button
+      className="settings-row"
+      type="button"
+      role={switchState === undefined ? undefined : 'switch'}
+      aria-checked={switchState}
+      onClick={onClick}
+    >
+      <Icon className="settings-icon" size={18} aria-hidden="true" />
+      <span className="settings-key">{label}</span>
+      {value !== undefined && <span className="settings-value">{value}</span>}
+      {switchState === undefined
+        ? <ChevronRight className="settings-chevron" size={17} aria-hidden="true" />
+        : <span className="settings-switch" data-on={switchState || undefined} aria-hidden="true"><span /></span>}
+    </button>
+  )
+}

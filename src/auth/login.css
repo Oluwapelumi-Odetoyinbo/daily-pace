@@ -1,0 +1,150 @@
+.login-page {
+  min-height: 100dvh;
+  background: var(--pace-surface);
+}
+
+.login-header {
+  overflow: hidden;
+  padding: max(1.25rem, env(safe-area-inset-top)) max(1.25rem, 5vw) 2rem;
+  background:
+    radial-gradient(ellipse 15rem 6rem at -8% 133%, #28513a 99%, transparent),
+    radial-gradient(ellipse 13rem 6rem at 107% 130%, #8bce62 99%, transparent),
+    radial-gradient(ellipse 14rem 6rem at 115% 117%, #45774d 99%, transparent),
+    #172e20;
+  color: #f5faef;
+}
+
+.login-header .auth-header {
+  margin-bottom: 0;
+}
+
+.login-header .welcome-mark span:first-child {
+  background: #71b974;
+}
+
+.login-title {
+  margin-top: clamp(1.25rem, 4vw, 2rem);
+  font-family: var(--font-display);
+  font-size: clamp(2.25rem, 8vw, 3.625rem);
+  font-weight: 800;
+  letter-spacing: -0.06em;
+  line-height: 1.02;
+}
+
+.login-header > p {
+  max-width: 29ch;
+  margin-top: 0.625rem;
+  color: #dcebdc;
+}
+
+.login-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 32rem);
+  margin-inline: auto;
+  padding: 2rem max(1.25rem, 5vw) max(2rem, env(safe-area-inset-bottom));
+}
+
+.login-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.login-panel .login-field {
+  min-height: 3.25rem;
+  border-radius: 1.5rem;
+  padding-inline-start: 1rem;
+}
+
+.login-panel .login-field input {
+  min-height: 3.125rem;
+}
+
+.login-recovery {
+  justify-self: end;
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  margin-block: -0.625rem -0.5rem;
+  padding-inline: 0.625rem;
+  font-size: 0.9375rem;
+}
+
+.login-form > [role="status"]:empty {
+  display: none;
+}
+
+.login-feedback {
+  border-radius: var(--radius-control);
+  background: var(--pace-page);
+  padding: 0.75rem 1rem;
+  color: var(--pace-ink);
+  font-size: 0.875rem;
+}
+
+.login-footer {
+  margin-top: 1.5rem;
+  padding-top: 1.125rem;
+  border-top: 1px solid color-mix(in srgb, var(--pace-border) 28%, transparent);
+  color: var(--pace-muted);
+  font-size: 0.9375rem;
+  text-align: center;
+}
+
+.login-page :is(button, a):focus-visible {
+  outline: 2px solid var(--pace-leaf);
+  outline-offset: 3px;
+}
+
+@media (max-width: 55.99rem) {
+  .login-shell {
+    display: flex;
+    min-height: 100dvh;
+    flex-direction: column;
+  }
+
+  .login-panel {
+    flex: 1;
+  }
+
+  .login-footer {
+    margin-top: auto;
+    padding-top: 1.5rem;
+    border-top: 0;
+  }
+}
+
+@media (min-width: 56rem) {
+  .login-shell {
+    display: grid;
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    min-height: 100dvh;
+  }
+
+  .login-header {
+    display: grid;
+    grid-template-rows: auto 1fr auto 1fr;
+    align-content: start;
+    padding: max(2.25rem, env(safe-area-inset-top)) clamp(2rem, 5vw, 5rem);
+    background:
+      radial-gradient(ellipse 26rem 17rem at -7% 106%, #28513a 99%, transparent),
+      radial-gradient(ellipse 27rem 18rem at 105% 105%, #8bce62 99%, transparent),
+      radial-gradient(ellipse 29rem 19rem at 118% 97%, #45774d 99%, transparent),
+      #172e20;
+  }
+
+  .login-title {
+    align-self: end;
+    font-size: clamp(3.5rem, 6vw, 6rem);
+  }
+
+  .login-header > p {
+    font-size: 1.125rem;
+  }
+
+  .login-panel {
+    align-self: center;
+    width: min(calc(100% - 5rem), 28rem);
+    padding: 2rem 0;
+  }
+}

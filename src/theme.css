@@ -1,0 +1,54 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: "Rethink Sans Variable", system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", system-ui, sans-serif;
+  --color-page: var(--pace-page);
+  --color-surface: var(--pace-surface);
+  --color-ink: var(--pace-ink);
+  --color-muted: var(--pace-muted);
+  --color-border: var(--pace-border);
+  --color-primary: var(--pace-primary);
+  --color-on-primary: #163300;
+  --color-primary-hover: #cdffad;
+  --color-allowance: var(--pace-allowance);
+  --color-on-allowance: #f5faef;
+  --color-accent: var(--pace-primary);
+  --radius-control: 0.75rem;
+  --radius-card: 1.5rem;
+  --radius-action: 1.5rem;
+}
+
+:root {
+  color-scheme: light;
+  --pace-page: #e8ebe6;
+  --pace-surface: #ffffff;
+  --pace-ink: #0e0f0c;
+  --pace-muted: #454745;
+  --pace-border: #828b7e;
+  --pace-primary: #9fe870;
+  --pace-leaf: #245d3b;
+  --pace-allowance: #172e20;
+}
+
+@layer base {
+  :root {
+    background-color: var(--pace-page);
+    color: var(--pace-ink);
+  }
+}
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  @variant dark {
+    color-scheme: dark;
+    --pace-page: #101610;
+    --pace-surface: #202b20;
+    --pace-ink: #f5faef;
+    --pace-muted: #b5c3b2;
+    --pace-border: #73846f;
+    --pace-leaf: #b8ed9c;
+    --pace-allowance: #243b28;
+  }
+}

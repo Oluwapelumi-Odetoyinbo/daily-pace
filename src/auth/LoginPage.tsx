@@ -1,0 +1,76 @@
+import { Eye, EyeOff } from 'lucide-react'
+import { type FormEvent, useState } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router'
+import { AuthHeader } from './AuthLayout'
+import './login.css'
+
+export function LoginPage() {
+  const { state } = useLocation()
+  const [showPassword, setShowPassword] = useState(false)
+  const navigate = useNavigate()
+  const initialEmail = typeof state?.email === 'string' ? state.email : undefined
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    navigate('/dashboard')
+  }
+
+  return (
+    <main className="login-page">
+      <div className="login-shell">
+        <header className="login-header">
+          <AuthHeader />
+          <h1 className="login-title">Welcome back</h1>
+          <p>Log in to keep your daily money rhythm going.</p>
+        </header>
+
+        <section className="login-panel" aria-label="Log in">
+          <form className="login-form" noValidate onSubmit={submit}>
+            <div className="register-field">
+              <label htmlFor="login-email">Email address</label>
+              <div className="auth-field login-field">
+                <input
+                  id="login-email"
+                  name="email"
+                  type="email"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  placeholder="you@example.com"
+                  defaultValue={initialEmail}
+                />
+              </div>
+            </div>
+
+            <div className="register-field">
+              <label htmlFor="login-password">Password</label>
+              <div className="auth-field login-field">
+                <input
+                  id="login-password"
+                  name="password"
+                  type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
+                  placeholder="Enter your password"
+                />
+                <button
+                  type="button"
+                  className="auth-visibility"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  onClick={() => setShowPassword(current => !current)}
+                >
+                  {showPassword ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}
+                </button>
+              </div>
+            </div>
+
+            <Link className="auth-text-action login-recovery" to="/forgot-password">Forgot password?</Link>
+            <button className="welcome-action welcome-action-primary auth-submit" type="submit">Log in</button>
+            <div role="status">{state?.resetComplete && <p className="login-feedback">Demo password reset complete.</p>}</div>
+          </form>
+
+          <p className="login-footer">New to Daily Pace? <Link className="auth-text-action" to="/register">Create an account</Link></p>
+          <p className="mt-3 text-center text-sm"><Link className="auth-text-action" to="/dashboard">View demo dashboard</Link></p>
+        </section>
+      </div>
+    </main>
+  )
+}
