@@ -1,0 +1,47 @@
+.expense-workspace {
+  display: grid;
+  width: min(100%, 69rem);
+  margin-inline: auto;
+  padding: clamp(1.25rem, 4vw, 3rem) var(--dash-gutter);
+  gap: 1.5rem;
+}
+.expense-workspace[hidden] { display: none; }
+.expense-heading, .expense-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
+.expense-heading { justify-content: space-between; }
+.expense-heading h1 { font: 800 clamp(2.2rem, 5vw, 3.6rem)/1 var(--font-display); letter-spacing: -.045em; }
+.expense-workspace h2 { font: 750 1.5rem/1.15 var(--font-display); }
+.expense-workspace .welcome-action { width: fit-content; min-height: 2.75rem; padding-inline: 1.15rem; }
+.expense-editor, .expense-history { display: grid; gap: 1rem; }
+.expense-editor { padding: clamp(1rem, 3vw, 1.5rem); border: 1px solid var(--dash-line); border-radius: var(--radius-card); background: var(--pace-surface); }
+.expense-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .85rem 1rem; min-width: 0; }
+.expense-fields label { display: grid; align-content: start; gap: .35rem; min-width: 0; font-size: .875rem; font-weight: 650; }
+.expense-fields :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: .6rem .75rem;
+  border: 1px solid var(--dash-line);
+  border-radius: var(--radius-control);
+  background: var(--dash-paper);
+}
+.expense-fields textarea { resize: vertical; }
+.expense-notes { grid-column: 1 / -1; }
+.expense-records { border-block: 1px solid var(--dash-line); }
+.expense-records li + li { border-top: 1px solid var(--dash-line); }
+.expense-records button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .7rem;
+  padding: .75rem .25rem;
+  text-align: start;
+}
+.expense-records button:hover { background: var(--pace-surface); }
+.expense-record-label { display: grid; gap: .15rem; overflow-wrap: anywhere; }
+.expense-record-label span { color: var(--pace-muted); font-size: .8125rem; }
+.expense-record-icon { position: relative; display: grid; place-items: center; width: 2.35rem; height: 2.35rem; border-radius: 50%; background: var(--dash-soft); }
+.expense-category-dot { position: absolute; bottom: 0; right: 0; width: .65rem; height: .65rem; border-radius: 50%; }
+.expense-delete { color: light-dark(#a12623, #ffada2); text-decoration: underline; text-underline-offset: .2em; }
+.expense-workspace :disabled { opacity: .55; cursor: default; }
+.expense-records .tabular-nums { max-width: min(43vw, 16rem); text-align: end; overflow-wrap: anywhere; }

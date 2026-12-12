@@ -7,6 +7,8 @@ import pendingEmailIllustration from '../assets/email-verification-pending.png'
 import { InputOTP, InputOTPGroup, InputOTPSeparator, InputOTPSlot } from '../components/ui/input-otp'
 import { AuthLayout } from './AuthLayout'
 import { demoCode, isDemoChallenge, startDemoChallenge } from './demoVerification'
+import { liveAuthConfigured, request } from './session'
+import { failureMessage, storeResetGrant } from './accountFlows'
 
 export function VerifyEmailPage({ recovery = false }: { recovery?: boolean }) {
   const { state } = useLocation()
@@ -17,6 +19,8 @@ export function VerifyEmailPage({ recovery = false }: { recovery?: boolean }) {
   const [notice, setNotice] = useState('')
   const [verified, setVerified] = useState(false)
   const otp = useRef<HTMLInputElement>(null)
+  const busy = useRef(false)
+  const [pending, setPending] = useState(false)
   const challenge = isDemoChallenge(state) ? state : null
   const expired = challenge !== null && now >= challenge.expiresAt
 
@@ -40,14 +44,31 @@ export function VerifyEmailPage({ recovery = false }: { recovery?: boolean }) {
   const remaining = Math.max(0, Math.ceil((expiresAt - now) / 1000))
   const countdown = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`
 
-  function checkCode(value: string) {
+  async function checkCode(value: string) {
+    if (busy.current) return
     if (Date.now() >= expiresAt) {
       setNow(Date.now())
-    } else if (value === demoCode) {
+      return
+    }
+    busy.current = true
+    setPending(true)
+    try {
+      if (liveAuthConfigured && recovery) {
+        const grant = await request<{ resetToken: string; expiresIn: number }>('/api/auth/verify-reset-code', { body: { email, code: value } })
+        storeResetGrant(email, grant.resetToken, grant.expiresIn)
+      } else if (liveAuthConfigured) {
+        await request<void>('/api/auth/verify-email', { body: { email, code: value } })
+      } else if (value !== demoCode) {
+        setError('That code doesn’t match. Try again.')
+        return
+      }
       if (recovery) navigate("/reset-password", { replace: true, state: { email, recoveryVerified: true } })
       else setVerified(true)
-    } else {
-      setError('That code doesn’t match. Try again.')
+    } catch (failure) {
+      setError(failureMessage(failure, 'That code is invalid or expired. Try again or request a new code.'))
+    } finally {
+      busy.current = false
+      setPending(false)
     }
   }
 
@@ -57,13 +78,23 @@ export function VerifyEmailPage({ recovery = false }: { recovery?: boolean }) {
     else if (code.length === 6) checkCode(code)
   }
 
-  function resend() {
-    if (Date.now() < resendAt) return
+  async function resend() {
+    if (busy.current || Date.now() < resendAt) return
+    busy.current = true
+    setPending(true)
+    try {
+      if (liveAuthConfigured) await request(recovery ? '/api/auth/forgot-password' : '/api/auth/resend-verification', { body: { email } })
+      setNotice(liveAuthConfigured ? 'If the account is eligible, an email may be sent.' : 'A new demo code is ready.')
     setCode('')
     setError('')
-    setNotice('A new demo code is ready.')
     setNow(Date.now())
     navigate(recovery ? '/verify-reset-code' : '/verify-email', { replace: true, state: { ...state, ...startDemoChallenge(email) } })
+    } catch (failure) {
+      setError(failureMessage(failure))
+    } finally {
+      busy.current = false
+      setPending(false)
+    }
   }
 
   if (verified) {
@@ -82,7 +113,7 @@ export function VerifyEmailPage({ recovery = false }: { recovery?: boolean }) {
           </div>
         </div>
         <Link className="welcome-action welcome-action-primary auth-submit auth-success-continue w-full" to="/login" state={{ email }}>Continue to log in</Link>
-        <p className="auth-demo">Demo verification. No email was sent.</p>
+        {!liveAuthConfigured && <p className="auth-demo">Demo verification. No email was sent.</p>}
       </AuthLayout>
     )
   }
@@ -96,7 +127,7 @@ export function VerifyEmailPage({ recovery = false }: { recovery?: boolean }) {
           {recovery ? "Enter the six-digit reset code for this address." : "Enter the six-digit code to verify your email."}
           <span className="mt-1 flex flex-wrap justify-center gap-x-2">
             <strong className="min-w-0 [overflow-wrap:anywhere] text-ink">{email}</strong>
-            <Link className="auth-text-action" to={recovery ? "/forgot-password" : "/register"} state={{ email, draft: { ...state.draft, email } }}>Wrong email?</Link>
+            <Link className="auth-text-action" to={recovery ? '/forgot-password' : state.purpose === 'verification' ? '/request-verification' : '/register'} state={{ email, draft: { ...state.draft, email } }}>Wrong email?</Link>
           </span>
         </>
       }
@@ -112,9 +143,9 @@ export function VerifyEmailPage({ recovery = false }: { recovery?: boolean }) {
             pattern={REGEXP_ONLY_DIGITS}
             inputMode="numeric"
             autoComplete="one-time-code"
-            disabled={expired}
+            disabled={expired || pending}
             aria-invalid={!expired && Boolean(error)}
-            aria-describedby={error && !expired ? 'demo-code verification-error' : 'demo-code'}
+            aria-describedby={[!liveAuthConfigured && 'demo-code', error && 'verification-error'].filter(Boolean).join(' ') || undefined}
             value={expired ? '' : code}
             pasteTransformer={text => text.replace(/[^0-9]/g, '')}
             onChange={value => {
@@ -135,7 +166,7 @@ export function VerifyEmailPage({ recovery = false }: { recovery?: boolean }) {
               <InputOTPSlot index={5} />
             </InputOTPGroup>
           </InputOTP>
-          {error && !expired && <p className="auth-error text-center" id="verification-error" role="alert">{error}</p>}
+          {error && <p className="auth-error text-center" id="verification-error" role="alert">{error}</p>}
         </div>
         {expired ? (
           <p className="auth-expired" role="status">
@@ -148,7 +179,7 @@ export function VerifyEmailPage({ recovery = false }: { recovery?: boolean }) {
             <span>Code expires in <span className="tabular-nums">{countdown}</span></span>
           </p>
         )}
-        <button className="welcome-action welcome-action-primary auth-submit" type="submit" disabled={!expired && code.length < 6}>
+        <button className="welcome-action welcome-action-primary auth-submit" type="submit" disabled={pending || (!expired && code.length < 6)}>
           {expired ? 'Send a new code' : recovery ? 'Verify code' : 'Verify email'}
         </button>
       </form>
@@ -156,12 +187,12 @@ export function VerifyEmailPage({ recovery = false }: { recovery?: boolean }) {
         <p className="auth-footer">
           Didn’t get an email? Check your spam folder.{' '}
           {resendSeconds > 0 ? <span className="tabular-nums">Resend in {resendSeconds}s</span> : (
-            <button className="auth-text-action" type="button" onClick={resend}>Resend code</button>
+            <button className="auth-text-action" type="button" disabled={pending} onClick={resend}>Resend code</button>
           )}
         </p>
       )}
-      <p className="auth-demo" id="demo-code">This preview sends no email. {expired ? 'Request a fresh demo code to continue.' : <>Use <strong className="tabular-nums">{demoCode}</strong> to test verification.</>}</p>
-      <p className="sr-only" role="status">{notice}</p>
+      {!liveAuthConfigured && <p className="auth-demo" id="demo-code">This preview sends no email. {expired ? 'Request a fresh demo code to continue.' : <>Use <strong className="tabular-nums">{demoCode}</strong> to test verification.</>}</p>}
+      <p className="auth-footer" role="status">{notice}</p>
     </AuthLayout>
   )
 }

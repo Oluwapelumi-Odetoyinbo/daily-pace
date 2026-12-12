@@ -1,12 +1,17 @@
 import {
-  ArrowUpRight, BadgeCheck, Banknote, Bell, Camera, Eye, EyeOff, Car, Check, ChevronDown, ChevronRight,
-  Clock, CreditCard, FileText, Fingerprint, Flame, Gauge, House, KeyRound, LifeBuoy, LogOut, Mail, Moon,
+  ArrowUpRight, Banknote, Bell, Camera, Eye, EyeOff, Car, Check, ChevronDown, ChevronRight,
+  Clock, CreditCard, FileText, Fingerprint, House, KeyRound, LifeBuoy, LogOut, Mail, Moon,
   PieChart, Plus, ShieldCheck, Smartphone, Sparkles, Trash2, UserRound, Utensils, Wallet, Wifi, X,
   type LucideIcon,
 } from 'lucide-react'
 import { Fragment, type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import './dashboard.css'
+import { type AccountProfile } from './auth/session'
+import { AccountSettings } from './auth/AccountSettings'
+import { ProfileLayout } from './auth/ProfileLayout'
+import { ExpenseWorkspace } from './expenses/ExpenseWorkspace'
+import { DashboardSummary } from './DashboardSummary'
 
 const categories = { Food: Utensils, Transport: Car, 'Airtime & Data': Wifi, Other: CreditCard }
 type Category = keyof typeof categories
@@ -79,18 +84,19 @@ const quickCategories = [{ category: 'Food', label: 'Food' }, { category: 'Trans
 const pastWeek = [74, 112, 62, 71, 58, 83]
 const paceLabels = { steady: 'On pace', ahead: 'Slightly ahead', over: 'Over pace' }
 
-export function DashboardPage() {
+export function DashboardPage({ profile }: { profile?: AccountProfile }) {
   const navigate = useNavigate()
   const [expenses, setExpenses] = useState(demoExpenses)
   const [section, setSection] = useState<Section>('Home')
+  const [liveExpenseRequested, setLiveExpenseRequested] = useState(false)
   const [theme, setTheme] = useState<'light' | 'dark'>(() => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [selectedCategory, setSelectedCategory] = useState<Category>()
   const [reveal, setReveal] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 0)
   const [result, setResult] = useState('')
   const [affordability, setAffordability] = useState<{ text: string; over: boolean }>()
-  const [displayName, setDisplayName] = useState(account.displayName)
-  const [email, setEmail] = useState(account.email)
+  const [displayName, setDisplayName] = useState(profile?.displayName ?? account.displayName)
+  const [email, setEmail] = useState(profile?.email ?? account.email)
   const [photo, setPhoto] = useState<string>()
   const [dailyLimit, setDailyLimit] = useState(initialDailyLimit)
   const [currency, setCurrency] = useState<CurrencyCode>('NGN')
@@ -165,6 +171,11 @@ export function DashboardPage() {
   }
 
   function openDialog(next: Dialog, category?: Category) {
+    if (profile && next === 'expense') {
+      setLiveExpenseRequested(true)
+      selectSection('Expenses')
+      return
+    }
     setDialog(next)
     setSelectedCategory(category)
     setResult('')
@@ -259,9 +270,11 @@ export function DashboardPage() {
         ))}
       </nav>
       <main className="dash-main" tabIndex={-1} ref={main}>
-        {section !== 'Home' && section !== 'Profile' && <div className="dash-intro"><h1>{section}</h1></div>}
+        {section !== 'Home' && section !== 'Profile' && !(profile && section === 'Expenses') && <div className="dash-intro"><h1>{section}</h1></div>}
 
-        {section === 'Home' && (
+        {section === 'Home' && profile && <DashboardSummary name={profile.displayName}
+          onAddExpense={() => openDialog('expense')} onViewExpenses={() => selectSection('Expenses')} />}
+        {section === 'Home' && !profile && (
           <>
             <section className="dash-hero" aria-labelledby="allowance-title">
               <div className="dash-hero-inner">
@@ -330,18 +343,21 @@ export function DashboardPage() {
               <p className="dash-expense-date">Today</p>
               <ExpenseList expenses={expenses.slice(0, 4)} money={formatMoney} />
             </section>
-            <p className="dash-demo">Demo dashboard · Sample data for this visit</p>
+            <p className="dash-demo">Sample spending data · Changes apply to this visit only</p>
             </div>
           </>
         )}
 
-        {section === 'Expenses' && (
+        {profile && <ExpenseWorkspace visible={section === 'Expenses'} editorRequested={liveExpenseRequested}
+          clearEditorRequest={() => setLiveExpenseRequested(false)} />}
+        {section === 'Expenses' && !profile && (
           <section className="dash-expenses">
             <div className="dash-section-heading"><h2>Today’s expenses</h2><button className="dash-link" type="button" onClick={() => openDialog('expense')}>Add expense</button></div>
             <ExpenseList expenses={expenses} money={formatMoney} />
           </section>
         )}
-        {section === 'Insights' && (
+        {section === 'Insights' && profile && <section className="dash-expenses"><p className="text-muted">Spending insights are coming soon.</p></section>}
+        {section === 'Insights' && !profile && (
           <section className="dash-expenses">
             <h2>Spending by category</h2>
             <div className="dash-report">
@@ -354,9 +370,10 @@ export function DashboardPage() {
             </div>
           </section>
         )}
-        {section === 'Profile' && (
-          <div className="pace-profile">
-            <header className="profile-identity">
+        {profile && <AccountSettings profile={profile} visible={section === 'Profile'} />}
+        {section === 'Profile' && !profile && (
+          <ProfileLayout
+            identity={<>
               <div className="profile-photo">
                 {photo
                   ? <img src={photo} alt={`${account.name} profile`} />
@@ -382,79 +399,71 @@ export function DashboardPage() {
                   }}
                 />
               </div>
-              <h1>{account.name}</h1>
-              <p className="profile-email">
-                {email}
-                <span className="profile-verified" title="Email verified">
-                  <BadgeCheck size={16} aria-hidden="true" /><span className="sr-only">Email verified</span>
-                </span>
-              </p>
-              <ul className="profile-stats">
-                <li><Flame size={15} aria-hidden="true" />{streakDays}-day streak</li>
-                <li><Gauge size={15} aria-hidden="true" />Pace score {paceScore}/100</li>
-              </ul>
-            </header>
-
-            <section className="settings-section" aria-labelledby="account-title">
-              <h2 id="account-title">Account</h2>
-              <div className="settings-group">
-                <SettingsRow icon={UserRound} label="Display name" value={displayName} onClick={() => openDialog('displayName')} />
-                <SettingsRow icon={Mail} label="Email" value={email} onClick={() => openDialog('email')} />
-              </div>
-            </section>
-
-            <section className="settings-section" aria-labelledby="budget-title">
-              <h2 id="budget-title">Budget</h2>
-              <div className="settings-group">
-                <SettingsRow icon={Wallet} label="Daily limit" value={formatMoney(dailyLimit)} onClick={() => openDialog('dailyLimit')} />
-                <SettingsRow icon={Banknote} label="Currency" value={`${currency} (${currencies[currency].symbol})`} onClick={() => openDialog('currency')} />
-                <SettingsRow icon={Clock} label="Day resets" value={resetTimes[resetTime]} onClick={() => openDialog('resetTime')} />
-              </div>
-            </section>
-
-            <section className="settings-section" aria-labelledby="preferences-title">
-              <h2 id="preferences-title">Preferences</h2>
-              <div className="settings-group">
-                <SettingsRow icon={Moon} label="Dark mode" switchState={dark} onClick={toggleTheme} />
-                <SettingsRow icon={Bell} label="Daily reminders" switchState={reminders} onClick={() => setReminders(current => !current)} />
-              </div>
-            </section>
-
-            <section className="settings-section" aria-labelledby="security-title">
-              <h2 id="security-title">Security</h2>
-              <div className="settings-group">
-                <SettingsRow icon={KeyRound} label="Change password" onClick={() => openDialog('password')} />
-                <SettingsRow icon={Fingerprint} label="Biometric lock" switchState={biometric} onClick={() => setBiometric(current => !current)} />
-                <SettingsRow icon={Smartphone} label="Active devices" value="2 devices" onClick={() => openDialog('devices')} />
-                <SettingsRow icon={LogOut} label="Log out of all devices" onClick={() => openDialog('logoutAll')} />
-              </div>
-            </section>
-
-            <section className="settings-section" aria-labelledby="about-title">
-              <h2 id="about-title">About</h2>
-              <div className="settings-group">
-                <a className="settings-row" href="mailto:hello@dailypace.app">
-                  <LifeBuoy className="settings-icon" size={18} aria-hidden="true" />
-                  <span className="settings-key">Help and feedback</span>
-                  <ChevronRight className="settings-chevron" size={17} aria-hidden="true" />
-                </a>
-                <SettingsRow icon={FileText} label="Terms" onClick={() => openDialog('terms')} />
-                <SettingsRow icon={ShieldCheck} label="Privacy" onClick={() => openDialog('privacy')} />
-              </div>
-            </section>
-
-            <div className="profile-footer">
-              <button className="profile-logout" type="button" onClick={() => signOut()}>
-                <LogOut size={17} aria-hidden="true" />Log out
-              </button>
-              <button className="profile-delete" type="button" onClick={() => openDialog('delete')}>
-                <Trash2 size={17} aria-hidden="true" />Delete account
-              </button>
-              <p className="profile-version">Daily Pace v{appVersion}</p>
-            </div>
-          </div>
+              <div className="profile-summary-copy"><strong>{account.name}</strong><p>{email}</p></div>
+            </>}
+            panels={{
+              Account: <>
+                <section className="settings-section" aria-labelledby="account-title">
+                  <h3 id="account-title">Personal information</h3>
+                  <div className="settings-group">
+                    <SettingsRow icon={UserRound} label="Display name" value={displayName} onClick={() => openDialog('displayName')} />
+                    <SettingsRow icon={Mail} label="Email" value={email} onClick={() => openDialog('email')} />
+                  </div>
+                </section>
+                <section className="settings-section" aria-labelledby="about-title">
+                  <h3 id="about-title">About</h3>
+                  <div className="settings-group">
+                    <a className="settings-row" href="mailto:hello@dailypace.app">
+                      <LifeBuoy className="settings-icon" size={18} aria-hidden="true" />
+                      <span className="settings-key">Help and feedback</span>
+                      <ChevronRight className="settings-chevron" size={17} aria-hidden="true" />
+                    </a>
+                    <SettingsRow icon={FileText} label="Terms" onClick={() => openDialog('terms')} />
+                    <SettingsRow icon={ShieldCheck} label="Privacy" onClick={() => openDialog('privacy')} />
+                  </div>
+                </section>
+              </>,
+              Preferences: <>
+                <section className="settings-section" aria-labelledby="preferences-title">
+                  <h3 id="preferences-title">Appearance and reminders</h3>
+                  <div className="settings-group">
+                    <SettingsRow icon={Moon} label="Dark mode" switchState={dark} onClick={toggleTheme} />
+                    <SettingsRow icon={Bell} label="Daily reminders" switchState={reminders} onClick={() => setReminders(current => !current)} />
+                  </div>
+                </section>
+                <section className="settings-section" aria-labelledby="budget-title">
+                  <h3 id="budget-title">Budget</h3>
+                  <div className="settings-group">
+                    <SettingsRow icon={Wallet} label="Daily limit" value={formatMoney(dailyLimit)} onClick={() => openDialog('dailyLimit')} />
+                    <SettingsRow icon={Banknote} label="Currency" value={`${currency} (${currencies[currency].symbol})`} onClick={() => openDialog('currency')} />
+                    <SettingsRow icon={Clock} label="Day resets" value={resetTimes[resetTime]} onClick={() => openDialog('resetTime')} />
+                  </div>
+                </section>
+              </>,
+              Security: <>
+                <section className="settings-section" aria-labelledby="security-title">
+                  <h3 id="security-title">Sign-in settings</h3>
+                  <div className="settings-group">
+                    <SettingsRow icon={KeyRound} label="Change password" onClick={() => openDialog('password')} />
+                    <SettingsRow icon={Fingerprint} label="Biometric lock" switchState={biometric} onClick={() => setBiometric(current => !current)} />
+                    <SettingsRow icon={Smartphone} label="Active devices" value="2 devices" onClick={() => openDialog('devices')} />
+                    <SettingsRow icon={LogOut} label="Log out of all devices" onClick={() => openDialog('logoutAll')} />
+                  </div>
+                </section>
+                <div className="profile-footer">
+                  <button className="profile-logout" type="button" onClick={() => signOut()}>
+                    <LogOut size={17} aria-hidden="true" />Log out
+                  </button>
+                  <button className="profile-delete" type="button" onClick={() => openDialog('delete')}>
+                    <Trash2 size={17} aria-hidden="true" />Delete account
+                  </button>
+                  <p className="profile-version">Daily Pace v{appVersion}</p>
+                </div>
+              </>,
+            }}
+          />
         )}
-        {section !== 'Home' && section !== 'Profile' && <p className="dash-demo">Demo dashboard · Sample data for this visit</p>}
+        {!profile && section !== 'Home' && section !== 'Profile' && <p className="dash-demo">Demo dashboard · Sample data for this visit</p>}
       </main>
       <dialog ref={modal} className="dash-dialog" aria-labelledby="dash-dialog-title" onClose={() => setDialog(null)}>
         <div className="dash-section-heading">

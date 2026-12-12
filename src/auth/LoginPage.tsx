@@ -2,17 +2,42 @@ import { Eye, EyeOff } from 'lucide-react'
 import { type FormEvent, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { AuthHeader } from './AuthLayout'
+import { ApiError, liveAuthConfigured, signIn } from './session'
 import './login.css'
 
 export function LoginPage() {
   const { state } = useLocation()
   const [showPassword, setShowPassword] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [error, setError] = useState('')
   const navigate = useNavigate()
   const initialEmail = typeof state?.email === 'string' ? state.email : undefined
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    navigate('/dashboard')
+    if (submitting) return
+    if (!liveAuthConfigured) {
+      navigate('/demo/dashboard')
+      return
+    }
+    const data = new FormData(event.currentTarget)
+    setSubmitting(true)
+    setError('')
+    try {
+      if (await signIn(String(data.get('email') ?? '').trim(), String(data.get('password') ?? ''))) {
+        navigate('/dashboard', { replace: true })
+      }
+    } catch (failure) {
+      if (failure instanceof ApiError && [400, 401].includes(failure.status)) {
+        setError('Couldn’t sign in. Check your email and password.')
+      } else if (failure instanceof ApiError && failure.status === 429) {
+        setError('Too many sign-in attempts. Wait before trying again.')
+      } else {
+        setError('Couldn’t reach your account right now. Try again shortly.')
+      }
+    } finally {
+      setSubmitting(false)
+    }
   }
 
   return (
@@ -37,6 +62,8 @@ export function LoginPage() {
                   autoCapitalize="none"
                   placeholder="you@example.com"
                   defaultValue={initialEmail}
+                  required={liveAuthConfigured}
+                  maxLength={254}
                 />
               </div>
             </div>
@@ -50,6 +77,7 @@ export function LoginPage() {
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
                   placeholder="Enter your password"
+                  required={liveAuthConfigured}
                 />
                 <button
                   type="button"
@@ -63,12 +91,14 @@ export function LoginPage() {
             </div>
 
             <Link className="auth-text-action login-recovery" to="/forgot-password">Forgot password?</Link>
-            <button className="welcome-action welcome-action-primary auth-submit" type="submit">Log in</button>
-            <div role="status">{state?.resetComplete && <p className="login-feedback">Demo password reset complete.</p>}</div>
+            <button className="welcome-action welcome-action-primary auth-submit" type="submit" disabled={submitting}>{submitting ? 'Logging in…' : 'Log in'}</button>
+            {error && <p className="auth-error" role="alert">{error}</p>}
+            {state?.localSignOut && <p className="login-feedback" role="status">Signed out on this browser. Server sign-out could not be confirmed.</p>}
+            <div role="status">{state?.resetComplete && <p className="login-feedback">{liveAuthConfigured ? 'Password updated. Log in with your new password.' : 'Demo password reset complete.'}</p>}</div>
           </form>
 
           <p className="login-footer">New to Daily Pace? <Link className="auth-text-action" to="/register">Create an account</Link></p>
-          <p className="mt-3 text-center text-sm"><Link className="auth-text-action" to="/dashboard">View demo dashboard</Link></p>
+          {liveAuthConfigured && <p className="mt-3 text-center text-sm"><Link className="auth-text-action" to="/request-verification" state={{ email: initialEmail }}>Need a verification code?</Link></p>}
         </section>
       </div>
     </main>
