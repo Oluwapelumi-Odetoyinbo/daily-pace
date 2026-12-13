@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { CategoryIcon } from './CategoryPage'
+import { ChevronRight } from 'lucide-react'
+import { CategoryIcon, type Category } from './CategoryPage'
 import { failureMessage } from './auth/accountFlows'
 import { accountRequest } from './auth/session'
+import { planMoney } from './budgets/spendingPlanApi'
+import { ExpenseCategoryCard, QuickActionsCard, SpendingStreakCard, type ShortcutLabel } from './DashboardQuickCards'
 import { calendarToday, formatExpenseAmount, type Currency } from './expenses/expenseApi'
 import './dashboard-summary.css'
 
@@ -13,13 +16,10 @@ type Summary = {
   today: {
     spent: string
     otherCurrenciesPresent: boolean
-    dailyLimit: null
-    remaining: null
+    dailyLimit: string | null
+    remaining: string | null
     pace: null
   }
-  streak: null
-  paceScore: null
-  week: { date: string; spent: string; dailyLimit: null }[]
   recentExpenses: {
     id: string
     amount: string
@@ -32,24 +32,33 @@ type Summary = {
 }
 
 const maxSnapshotAge = 60_000
-const weekday = new Intl.DateTimeFormat('en-NG', { weekday: 'short', timeZone: 'UTC' })
 const dateLabel = new Intl.DateTimeFormat('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+const headingDate = new Intl.DateTimeFormat('en-NG', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
 const calendarDate = (date: string) => new Date(`${date}T12:00:00Z`)
+const quickCategories = [
+  { label: 'Food', names: ['food', 'food & dining'] },
+  { label: 'Transport', names: ['transport', 'transportation'] },
+  { label: 'Gifts', names: ['gifts', 'gift', 'gifts & donations'] },
+  { label: 'Health', names: ['health', 'healthcare'] },
+  { label: 'Groceries', names: ['groceries'] },
+] as const
 
-function toMinorUnits(amount: string) {
-  const [whole, fraction = ''] = amount.split('.')
-  return BigInt(whole) * 100n + BigInt(fraction.padEnd(2, '0'))
-}
-
-export function DashboardSummary({ name, onAddExpense, onViewExpenses }: {
+export function DashboardSummary({ name, onAddExpense, onViewExpenses, onAddIncome, onCreateReminder, onViewBudgets, onEditAllowance }: {
   name: string
-  onAddExpense: () => void
+  onAddExpense: (categoryId?: string) => void
   onViewExpenses: () => void
+  onAddIncome: () => void
+  onCreateReminder: () => void
+  onViewBudgets: () => void
+  onEditAllowance: () => void
 }) {
   const [snapshot, setSnapshot] = useState<Summary>()
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [revision, setRevision] = useState(0)
+  const [categories, setCategories] = useState<Category[]>()
+  const [categoryError, setCategoryError] = useState('')
+  const [categoryRevision, retryCategories] = useState(0)
   const loadedAt = useRef(0)
   const midnightCheck = useRef('')
 
@@ -68,6 +77,17 @@ export function DashboardSummary({ name, onAddExpense, onViewExpenses }: {
     })
     return () => controller.abort()
   }, [revision])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setCategoryError('')
+    accountRequest<Category[]>('/api/categories?type=expense', { method: 'GET', signal: controller.signal }).then(value => {
+      if (!controller.signal.aborted) setCategories(value)
+    }).catch(failure => {
+      if (!controller.signal.aborted) setCategoryError(failureMessage(failure))
+    })
+    return () => controller.abort()
+  }, [categoryRevision])
 
   useEffect(() => {
     if (!snapshot || loading) return
@@ -95,27 +115,44 @@ export function DashboardSummary({ name, onAddExpense, onViewExpenses }: {
   }, [snapshot, loading])
 
   const currentDate = snapshot ? calendarToday(snapshot.timezone) : undefined
-  const maxSpent = snapshot?.week.reduce((max, day) => {
-    const spent = toMinorUnits(day.spent)
-    return spent > max ? spent : max
-  }, 0n) ?? 0n
+  const hour = snapshot ? Number(new Intl.DateTimeFormat('en', { hour: 'numeric', hourCycle: 'h23', timeZone: snapshot.timezone }).format()) : undefined
+  const greeting = hour === undefined ? 'Hi' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
+  const categoryActions: Partial<Record<ShortcutLabel, () => void>> = {}
+  for (const { label, names } of quickCategories) {
+    const category = categories?.find(item => !item.isArchived && item.type === 'expense' && names.some(name => name === item.name.trim().toLowerCase()))
+    if (category) categoryActions[label] = () => onAddExpense(category.id)
+  }
 
   return (
     <>
       <header className="dash-hero">
         <div className="dash-hero-inner dash-summary-hero">
-          <h1>Hi, {name}.</h1>
+          <div className="col-start-1">
+            <h1>{greeting}, {name}</h1>
+            {currentDate && <time className="dash-no-limit" dateTime={currentDate}>{headingDate.format(calendarDate(currentDate))}</time>}
+          </div>
           <div className="dash-summary-amount">
             <h2>{snapshot && snapshot.localDate !== currentDate ? `Spent on ${dateLabel.format(calendarDate(snapshot.localDate))}` : 'Spent today'}
               {snapshot?.today.otherCurrenciesPresent ? ` · ${snapshot.summaryCurrency}` : ''}</h2>
             {snapshot && <p className="dash-balance">{formatExpenseAmount(snapshot.today.spent, snapshot.summaryCurrency)}</p>}
             {loading && !snapshot && <p role="status">Loading spending summary…</p>}
             {error && !snapshot && <p>Spending summary unavailable.</p>}
-            {snapshot && snapshot.today.dailyLimit === null && <p className="dash-no-limit">No daily limit set</p>}
+            {snapshot && (snapshot.today.dailyLimit === null
+              ? <button className="dash-summary-link" type="button" onClick={onEditAllowance}><span>Set daily allowance</span><ChevronRight size={17} aria-hidden="true" /></button>
+              : <div className="dash-no-limit">
+                <p>Daily allowance: {planMoney(snapshot.today.dailyLimit, snapshot.summaryCurrency)}</p>
+                {snapshot.today.remaining !== null && <p>{snapshot.today.remaining.startsWith('-')
+                  ? `${planMoney(snapshot.today.remaining.slice(1), snapshot.summaryCurrency)} over the limit`
+                  : `${planMoney(snapshot.today.remaining, snapshot.summaryCurrency)} left today`}</p>}
+              </div>)}
           </div>
           <div className="dash-summary-actions">
-            <button className="welcome-action welcome-action-primary" type="button" onClick={onAddExpense}>Add expense</button>
-            <button className="dash-summary-link" type="button" onClick={onViewExpenses}>View expense history</button>
+            <button className="dash-summary-link" type="button" onClick={onViewBudgets}>
+              <span>View budgets</span><ChevronRight size={17} aria-hidden="true" />
+            </button>
+            <button className="dash-summary-link" type="button" onClick={onViewExpenses}>
+              <span>View expense history</span><ChevronRight size={17} aria-hidden="true" />
+            </button>
           </div>
         </div>
       </header>
@@ -124,27 +161,13 @@ export function DashboardSummary({ name, onAddExpense, onViewExpenses }: {
           {snapshot ? 'Couldn’t refresh spending. Showing the last loaded summary.' : error}{' '}
           <button className="auth-text-action" type="button" disabled={loading} onClick={() => setRevision(value => value + 1)}>Retry</button>
         </p>}
+        <QuickActionsCard onAddExpense={() => onAddExpense()} onAddIncome={onAddIncome} onCreateReminder={onCreateReminder} />
+        <SpendingStreakCard />
+        <ExpenseCategoryCard actions={categoryActions} status={categoryError ? <p className="text-muted" role="alert">
+            {categoryError}{' '}
+            <button className="auth-text-action" type="button" onClick={() => retryCategories(value => value + 1)}>Retry categories</button>
+          </p> : !categories ? <p className="text-muted" role="status">Loading expense categories…</p> : undefined} />
         {snapshot && <>
-          <section aria-labelledby="summary-week">
-            <div className="dash-section-heading">
-              <h2 id="summary-week">Your week</h2>
-              <span className="text-muted">{snapshot.summaryCurrency}</span>
-            </div>
-            <ol className="dash-week-bars dash-summary-week">
-              {snapshot.week.map(day => {
-                const isToday = day.date === currentDate
-                const height = maxSpent ? Number(toMinorUnits(day.spent) * 100n / maxSpent) : 0
-                const amount = formatExpenseAmount(day.spent, snapshot.summaryCurrency)
-                return (
-                  <li key={day.date} data-today={isToday || undefined}>
-                    <span className="dash-week-track" aria-hidden="true"><span style={{ height: `${height}%` }} /></span>
-                    <span>{isToday ? 'Today' : weekday.format(calendarDate(day.date))}</span>
-                    <span className="dash-summary-day-amount">{amount}</span>
-                  </li>
-                )
-              })}
-            </ol>
-          </section>
           <section aria-labelledby="summary-recent">
             <div className="dash-section-heading">
               <h2 id="summary-recent">Recent expenses</h2>
@@ -163,7 +186,7 @@ export function DashboardSummary({ name, onAddExpense, onViewExpenses }: {
                         {expense.expenseDate === currentDate ? 'Today' : dateLabel.format(calendarDate(expense.expenseDate))}
                       </time></span>
                     </span>
-                    <strong className="dash-expense-amount">{formatExpenseAmount(expense.amount, expense.currency)}</strong>
+                    <strong className="dash-expense-amount">−{formatExpenseAmount(expense.amount, expense.currency)}</strong>
                   </li>
                 ))}
               </ul>

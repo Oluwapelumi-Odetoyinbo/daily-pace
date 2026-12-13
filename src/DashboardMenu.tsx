@@ -1,0 +1,114 @@
+import { Bell, ChartColumn, ChevronRight, CreditCard, Gauge, Landmark, Menu, Plus, ShieldCheck, SlidersHorizontal, Tags, Target, UserRound, Wallet, X } from 'lucide-react'
+import { useEffect, useId, useRef } from 'react'
+
+const groups = [
+  { label: 'Money', items: [
+    { label: 'Transactions', section: 'Transactions', icon: CreditCard },
+    { label: 'Expenses', section: 'Expenses', icon: CreditCard },
+    { label: 'Income', section: 'Income', icon: Wallet },
+    { label: 'Financial categories', section: 'Categories', icon: Tags },
+  ] },
+  { label: 'Planning', items: [
+    { label: 'Budgets', section: 'Budgets', icon: Landmark },
+    { label: 'Reminders', section: 'Reminders', icon: Bell },
+    { label: 'Savings goals', section: 'Savings goals', icon: Target },
+  ] },
+  { label: 'Insights', items: [
+    { label: 'Analytics', section: 'Insights', icon: ChartColumn },
+    { label: 'Pace Score', section: 'Pace Score', icon: Gauge },
+  ] },
+  { label: 'Account', items: [
+    { label: 'Profile', section: 'Profile', icon: UserRound },
+    { label: 'Preferences', section: 'Preferences', icon: SlidersHorizontal },
+    { label: 'Security', section: 'Security', icon: ShieldCheck },
+  ] },
+] as const
+
+export type MenuSection = typeof groups[number]['items'][number]['section']
+
+const addItems = [
+  { label: 'Add expense', section: 'Expenses', icon: CreditCard },
+  { label: 'Add income', section: 'Income', icon: Wallet },
+  { label: 'Reminders', section: 'Reminders', icon: Bell },
+] as const
+
+export function DashboardMenu({ active, onSelect, add = false }: { active?: string; onSelect: (section: MenuSection) => void; add?: boolean }) {
+  return add ? <AddMenu onSelect={onSelect} /> : <NavigationDrawer active={active} onSelect={onSelect} />
+}
+
+function AddMenu({ onSelect }: { onSelect: (section: MenuSection) => void }) {
+  const disclosure = useRef<HTMLDetailsElement>(null)
+  const toggle = useRef<HTMLElement>(null)
+
+  useEffect(() => {
+    function closeOutside(event: PointerEvent) {
+      const menu = disclosure.current
+      if (menu?.open && event.target instanceof Node && !menu.contains(event.target)) menu.open = false
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    return () => document.removeEventListener('pointerdown', closeOutside)
+  }, [])
+
+  return (
+    <details className="dash-menu dash-add-menu" ref={disclosure} onKeyDown={event => {
+      if (event.key !== 'Escape' || !event.currentTarget.open) return
+      event.preventDefault()
+      event.currentTarget.open = false
+      toggle.current?.focus()
+    }}>
+      <summary className="dash-nav-add" ref={toggle}><Plus size={22} aria-hidden="true" /><span>Add</span></summary>
+      <nav className="dash-menu-panel" aria-label="Add actions">
+        {addItems.map(({ label, section, icon: Icon }) => (
+          <button type="button" key={section} onClick={() => {
+            if (disclosure.current) disclosure.current.open = false
+            toggle.current?.focus()
+            onSelect(section)
+          }}>
+            <Icon size={18} aria-hidden="true" />{label}
+          </button>
+        ))}
+      </nav>
+    </details>
+  )
+}
+
+function NavigationDrawer({ active, onSelect }: { active?: string; onSelect: (section: MenuSection) => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+  return (
+    <header className="dash-menu-header">
+      <div className="dash-menu-inner">
+        <button className="dash-menu-toggle" type="button" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
+          <Menu size={22} aria-hidden="true" />Menu
+        </button>
+      </div>
+      <dialog className="dash-menu-drawer" ref={dialog} aria-labelledby={titleId}>
+        <div className="dash-drawer-heading">
+          <h2 id={titleId}>Menu</h2>
+          <button className="dash-icon" type="button" aria-label="Close menu" onClick={() => dialog.current?.close()}>
+            <X size={22} aria-hidden="true" />
+          </button>
+        </div>
+        <nav className="dash-drawer-nav" aria-label="Dashboard destinations">
+          {groups.map(group => (
+            <section className="dash-drawer-group" key={group.label}>
+              <h3>{group.label}</h3>
+              <ul>
+                {group.items.map(({ label, section, icon: Icon }) => (
+                  <li key={section}>
+                    <button type="button" aria-current={active === section ? 'page' : undefined} onClick={() => {
+                      dialog.current?.close()
+                      onSelect(section)
+                    }}>
+                      <Icon size={19} aria-hidden="true" /><span>{label}</span><ChevronRight size={17} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </nav>
+      </dialog>
+    </header>
+  )
+}

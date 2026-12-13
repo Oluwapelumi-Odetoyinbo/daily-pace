@@ -1,0 +1,32 @@
+.filter-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  min-height: 2.75rem;
+  padding-inline: .8rem;
+  border: 1px solid var(--pace-border);
+  border-radius: var(--radius-control);
+  background: var(--pace-surface);
+  color: var(--pace-ink);
+  font-size: .875rem;
+  font-weight: 700;
+}
+.filter-count { padding: .1rem .4rem; border-radius: 999px; background: var(--dash-soft, var(--pace-page)); }
+.filter-dialog {
+  position: fixed;
+  inset: 0;
+  width: min(34rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  overflow: auto;
+  padding: clamp(1rem, 4vw, 1.5rem);
+  border: 1px solid var(--pace-border);
+  border-radius: var(--radius-card);
+  background: var(--pace-surface);
+  color: var(--pace-ink);
+}
+.filter-dialog::backdrop { background: rgb(12 32 22 / 52%); }
+.filter-dialog form { display: grid; gap: 1rem; }
+.filter-dialog h2 { font: 750 1.45rem/1.2 var(--font-display); }
+.filter-actions { display: flex; justify-content: flex-end; align-items: center; gap: 1rem; }
+.filter-actions .welcome-action { width: auto; min-height: 2.75rem; padding-inline: 1.25rem; }

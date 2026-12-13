@@ -1,7 +1,7 @@
 import {
   ArrowUpRight, Banknote, Bell, Camera, Eye, EyeOff, Car, Check, ChevronDown, ChevronRight,
   Clock, CreditCard, FileText, Fingerprint, House, KeyRound, LifeBuoy, LogOut, Mail, Moon,
-  PieChart, Plus, ShieldCheck, Smartphone, Sparkles, Trash2, UserRound, Utensils, Wallet, Wifi, X,
+  PieChart, Plus, ShieldCheck, Smartphone, Gift, Heart, ShoppingCart, Trash2, UserRound, Utensils, Wallet, Wifi, X,
   type LucideIcon,
 } from 'lucide-react'
 import { Fragment, type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
@@ -9,13 +9,16 @@ import { useNavigate } from 'react-router'
 import './dashboard.css'
 import { type AccountProfile } from './auth/session'
 import { AccountSettings } from './auth/AccountSettings'
-import { ProfileLayout } from './auth/ProfileLayout'
+import { ProfileLayout, type ProfileSection } from './auth/ProfileLayout'
 import { ExpenseWorkspace } from './expenses/ExpenseWorkspace'
 import { DashboardSummary } from './DashboardSummary'
+import { BudgetWorkspace } from './budgets/BudgetWorkspace'
+import { DashboardMenu, type MenuSection } from './DashboardMenu'
+import { ExpenseCategoryCard, QuickActionsCard, SpendingStreakCard } from './DashboardQuickCards'
 
-const categories = { Food: Utensils, Transport: Car, 'Airtime & Data': Wifi, Other: CreditCard }
+const categories = { Food: Utensils, Transport: Car, Gifts: Gift, Health: Heart, Groceries: ShoppingCart, 'Airtime & Data': Wifi, Other: CreditCard }
 type Category = keyof typeof categories
-const categoryColors: Record<Category, string> = { Food: '#299565', Transport: '#e99b45', 'Airtime & Data': '#8570cb', Other: '#4b96c0' }
+const categoryColors: Record<Category, string> = { Food: '#299565', Transport: '#e99b45', Gifts: '#d8c2ea', Health: '#f1b1c0', Groceries: '#a9d7b9', 'Airtime & Data': '#8570cb', Other: '#4b96c0' }
 type Expense = { id: string; name: string; category: Category; amount: number; minutes: number }
 const lagosClock = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lagos' })
 function dayMinutes(time: number) {
@@ -33,7 +36,6 @@ const demoExpenses: Expense[] = [
 ]
 const account = { name: 'Ada Bello', displayName: 'Ada', email: 'ada@example.com', initials: 'AB' }
 const initialDailyLimit = 1_000_000
-const streakDays = 7
 const paceScore = 85
 const appVersion = '0.1.0'
 const currencies = {
@@ -60,7 +62,7 @@ const sections = [
   { label: 'Insights', icon: PieChart },
   { label: 'Profile', icon: UserRound },
 ] as const
-type Section = typeof sections[number]['label']
+type Section = typeof sections[number]['label'] | Exclude<MenuSection, 'Preferences' | 'Security'>
 type Dialog = 'expense' | 'displayName' | 'email' | 'dailyLimit' | 'currency' | 'resetTime'
   | 'password' | 'devices' | 'logoutAll' | 'terms' | 'privacy' | 'delete'
 const dialogTitles: Record<Dialog, string> = {
@@ -78,17 +80,17 @@ const dialogTitles: Record<Dialog, string> = {
   delete: 'Delete account?',
 }
 
-const weekday = new Intl.DateTimeFormat('en-NG', { weekday: 'short', timeZone: 'Africa/Lagos' })
-const fullWeekday = new Intl.DateTimeFormat('en-NG', { weekday: 'long', timeZone: 'Africa/Lagos' })
-const quickCategories = [{ category: 'Food', label: 'Food' }, { category: 'Transport', label: 'Transport' }, { category: 'Airtime & Data', label: 'Airtime' }] as const
-const pastWeek = [74, 112, 62, 71, 58, 83]
 const paceLabels = { steady: 'On pace', ahead: 'Slightly ahead', over: 'Over pace' }
 
 export function DashboardPage({ profile }: { profile?: AccountProfile }) {
   const navigate = useNavigate()
   const [expenses, setExpenses] = useState(demoExpenses)
   const [section, setSection] = useState<Section>('Home')
-  const [liveExpenseRequested, setLiveExpenseRequested] = useState(false)
+  const [profileSection, setProfileSection] = useState<ProfileSection>('Account')
+  const [allowanceFocusRequest, setAllowanceFocusRequest] = useState(0)
+  const [allowanceFrom, setAllowanceFrom] = useState<'Home' | 'Budgets'>()
+  const [liveExpenseRequest, setLiveExpenseRequest] = useState<{ categoryId?: string }>()
+  const [liveIncomeRequest, setLiveIncomeRequest] = useState<{ categoryId?: string }>()
   const [theme, setTheme] = useState<'light' | 'dark'>(() => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [selectedCategory, setSelectedCategory] = useState<Category>()
@@ -128,8 +130,6 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
   const expected = minutes / 1440 * 100
   const pace = percent > 100 || percent - expected >= 18 ? 'over' : percent - expected >= 8 ? 'ahead' : 'steady'
   const greeting = minutes < 720 ? 'Good morning' : minutes < 1080 ? 'Good afternoon' : 'Good evening'
-  const week = [...pastWeek, percent]
-  const streak = pastWeek.length - pastWeek.map(day => day >= 100).lastIndexOf(true) - 1
   useEffect(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     const start = performance.now()
@@ -170,10 +170,26 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
     navigate('/login', { state: { email, signedOutEverywhere: everywhere } })
   }
 
+  function requestLiveExpense(categoryId?: string) {
+    setLiveExpenseRequest({ categoryId })
+    selectSection('Expenses')
+  }
+
+  function requestLiveIncome() {
+    if (profile) setLiveIncomeRequest({})
+    selectSection('Income')
+  }
+
+  function editAllowance(from: 'Home' | 'Budgets') {
+    setAllowanceFrom(from)
+    setAllowanceFocusRequest(value => value + 1)
+    setProfileSection('Preferences')
+    selectSection('Profile')
+  }
+
   function openDialog(next: Dialog, category?: Category) {
     if (profile && next === 'expense') {
-      setLiveExpenseRequested(true)
-      selectSection('Expenses')
+      requestLiveExpense()
       return
     }
     setDialog(next)
@@ -254,14 +270,17 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
   }
 
   return (
-    <div className="pace-dashboard" data-home={section === 'Home' || undefined}>
+    <div className="pace-dashboard" data-home={section === 'Home' || undefined}
+      data-plan-screen={Boolean(profile && (section === 'Budgets' || (section === 'Profile' && profileSection === 'Preferences' && allowanceFrom))) || undefined}>
       <nav className="dash-nav" aria-label="Dashboard">
         {sections.map(({ label, icon: Icon }, index) => (
           <Fragment key={label}>
             {index === 2 && (
-              <button className="dash-nav-add" type="button" onClick={() => openDialog('expense')}>
-                <Plus size={22} aria-hidden="true" /> <span>Add expense</span>
-              </button>
+              <DashboardMenu add onSelect={next => {
+                if (next === 'Expenses') openDialog('expense')
+                else if (next === 'Income') requestLiveIncome()
+                else if (next === 'Reminders') selectSection(next)
+              }} />
             )}
             <button type="button" aria-current={section === label ? 'page' : undefined} onClick={() => selectSection(label)}>
               <Icon size={20} aria-hidden="true" /> <span>{label}</span>
@@ -270,10 +289,23 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
         ))}
       </nav>
       <main className="dash-main" tabIndex={-1} ref={main}>
-        {section !== 'Home' && section !== 'Profile' && !(profile && section === 'Expenses') && <div className="dash-intro"><h1>{section}</h1></div>}
+        <DashboardMenu active={section === 'Profile' && profileSection !== 'Account' ? profileSection : section} onSelect={next => {
+          if (next === 'Categories' && profile) navigate('/categories')
+          else if (next === 'Profile' || next === 'Preferences' || next === 'Security') {
+            setAllowanceFrom(undefined)
+            setProfileSection(next === 'Profile' ? 'Account' : next)
+            selectSection('Profile')
+          }
+          else selectSection(next)
+        }} />
+        {section !== 'Home' && section !== 'Profile' && !(profile && (section === 'Expenses' || section === 'Transactions' || section === 'Income' || section === 'Budgets')) && (
+          <div className="dash-intro"><h1>{section === 'Categories' ? 'Financial categories' : section === 'Insights' ? 'Analytics' : section}</h1></div>
+        )}
 
         {section === 'Home' && profile && <DashboardSummary name={profile.displayName}
-          onAddExpense={() => openDialog('expense')} onViewExpenses={() => selectSection('Expenses')} />}
+          onAddExpense={requestLiveExpense} onViewExpenses={() => selectSection('Expenses')} onAddIncome={requestLiveIncome}
+          onCreateReminder={() => selectSection('Reminders')} onViewBudgets={() => selectSection('Budgets')}
+          onEditAllowance={() => editAllowance('Home')} />}
         {section === 'Home' && !profile && (
           <>
             <section className="dash-hero" aria-labelledby="allowance-title">
@@ -305,38 +337,18 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
             </section>
             <div className="dash-home-body">
             <dl className="dash-home-metrics">
-              <div><dt>Spending streak</dt><dd>{streakDays} days</dd></div>
               <div><dt>Pace Score</dt><dd>{paceScore}/100</dd></div>
             </dl>
-            <section className="dash-quick" aria-labelledby="actions-title">
-              <h2 id="actions-title">Quick add</h2>
-              <div className="dash-chips">
-                {quickCategories.map(({ category, label }) => {
-                  const Icon = categories[category]
-                  return <button type="button" key={category} onClick={() => openDialog('expense', category)}><Icon size={17} aria-hidden="true" />{label}</button>
-                })}
-                <button type="button" onClick={() => openDialog('expense')}><Plus size={17} aria-hidden="true" />Add expense</button>
-              </div>
-            </section>
-            <section className="dash-week" aria-labelledby="pace-title">
-              <div className="dash-section-heading">
-                <h2 id="pace-title">Your week</h2>
-                <p className="dash-streak"><Sparkles size={16} aria-hidden="true" />{streak} days under limit</p>
-              </div>
-              <ol className="dash-week-bars">
-                {week.map((value, index) => {
-                  const today = index === 6
-                  const day = now - (6 - index) * 86_400_000
-                  return (
-                    <li key={index} data-today={today || undefined} data-pace={today ? pace : value > 100 ? 'over' : 'steady'}>
-                      <span className="sr-only">{fullWeekday.format(day)}, {Math.round(value)}% of daily limit used</span>
-                      <span className="dash-week-track" aria-hidden="true"><span style={{ height: `${Math.max(3, Math.min(100, value / 1.2))}%` }} /></span>
-                      <span aria-hidden="true">{today ? 'Today' : weekday.format(day)}</span>
-                    </li>
-                  )
-                })}
-              </ol>
-            </section>
+            <QuickActionsCard onAddExpense={() => openDialog('expense')} onAddIncome={requestLiveIncome}
+              onCreateReminder={() => selectSection('Reminders')} />
+            <SpendingStreakCard />
+            <ExpenseCategoryCard actions={{
+              Food: () => openDialog('expense', 'Food'),
+              Transport: () => openDialog('expense', 'Transport'),
+              Gifts: () => openDialog('expense', 'Gifts'),
+              Health: () => openDialog('expense', 'Health'),
+              Groceries: () => openDialog('expense', 'Groceries'),
+            }} />
             <section className="dash-expenses"><div className="dash-section-heading">
                 <h2 id="recent-title">Recent expenses</h2><button type="button" className="dash-link" onClick={() => selectSection("Expenses")}>View all</button>
               </div>
@@ -348,15 +360,34 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
           </>
         )}
 
-        {profile && <ExpenseWorkspace visible={section === 'Expenses'} editorRequested={liveExpenseRequested}
-          clearEditorRequest={() => setLiveExpenseRequested(false)} />}
-        {section === 'Expenses' && !profile && (
+        {profile && <ExpenseWorkspace visible={section === 'Expenses' || section === 'Transactions'} editorRequest={liveExpenseRequest} transactions={section === 'Transactions'}
+          clearEditorRequest={() => setLiveExpenseRequest(undefined)} />}
+        {(section === 'Expenses' || section === 'Transactions') && !profile && (
           <section className="dash-expenses">
             <div className="dash-section-heading"><h2>Today’s expenses</h2><button className="dash-link" type="button" onClick={() => openDialog('expense')}>Add expense</button></div>
             <ExpenseList expenses={expenses} money={formatMoney} />
           </section>
         )}
         {section === 'Insights' && profile && <section className="dash-expenses"><p className="text-muted">Spending insights are coming soon.</p></section>}
+        {profile && <ExpenseWorkspace kind="income" visible={section === 'Income'} editorRequest={liveIncomeRequest}
+          clearEditorRequest={() => setLiveIncomeRequest(undefined)} />}
+        {section === 'Income' && !profile && <section className="dash-expenses">
+          <p className="text-muted">Sign in to record and view income.</p>
+          <button className="auth-text-action" type="button" onClick={() => navigate('/login')}>Log in</button>
+        </section>}
+        {profile && <BudgetWorkspace visible={section === 'Budgets'} onEditAllowance={() => editAllowance('Budgets')}
+          onBack={() => selectSection('Home')} />}
+        {section === 'Budgets' && !profile && <section className="dash-expenses">
+          <p className="text-muted">Sign in to create and manage budgets.</p>
+          <button className="auth-text-action" type="button" onClick={() => navigate('/login')}>Log in</button>
+        </section>}
+        {section === 'Reminders' && <section className="dash-expenses"><p className="text-muted">Creating reminders is coming soon.</p></section>}
+        {section === 'Savings goals' && <section className="dash-expenses"><p className="text-muted">Savings goals are coming soon.</p></section>}
+        {section === 'Pace Score' && <section className="dash-expenses"><p className="text-muted">Pace Score is coming soon.</p></section>}
+        {section === 'Categories' && <section className="dash-expenses">
+          <p className="text-muted">Sign in to manage your financial categories.</p>
+          <button className="auth-text-action" type="button" onClick={() => navigate('/login')}>Log in</button>
+        </section>}
         {section === 'Insights' && !profile && (
           <section className="dash-expenses">
             <h2>Spending by category</h2>
@@ -370,9 +401,14 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
             </div>
           </section>
         )}
-        {profile && <AccountSettings profile={profile} visible={section === 'Profile'} />}
+        {profile && <AccountSettings profile={profile} visible={section === 'Profile'} active={profileSection}
+          onSelect={next => { setAllowanceFrom(undefined); setProfileSection(next) }}
+          allowanceFocusRequest={allowanceFocusRequest}
+          onBackFromAllowance={allowanceFrom ? () => { selectSection(allowanceFrom); setAllowanceFrom(undefined) } : undefined} />}
         {section === 'Profile' && !profile && (
           <ProfileLayout
+            active={profileSection === 'Notifications' ? 'Preferences' : profileSection}
+            onSelect={setProfileSection}
             identity={<>
               <div className="profile-photo">
                 {photo

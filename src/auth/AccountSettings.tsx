@@ -1,6 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { ProfileLayout } from './ProfileLayout'
+import { ProfileLayout, type ProfileSection } from './ProfileLayout'
+import { AllowanceEditor } from '../budgets/AllowanceEditor'
 import { failureMessage } from './accountFlows'
 import { accountRequest, ApiError, clearSession, setProfile, signOut, type AccountProfile } from './session'
 
@@ -32,7 +33,14 @@ const timezones = Intl.supportedValuesOf?.('timeZone') ?? ['Africa/Lagos', 'Euro
 const preferencesPath = '/api/users/me/preferences'
 const avatarPath = '/api/users/me/profile-picture'
 
-export function AccountSettings({ profile, visible }: { profile: AccountProfile; visible: boolean }) {
+export function AccountSettings({ profile, visible, active, onSelect, allowanceFocusRequest, onBackFromAllowance }: {
+  profile: AccountProfile
+  visible: boolean
+  active: ProfileSection
+  onSelect: (section: ProfileSection) => void
+  allowanceFocusRequest: number
+  onBackFromAllowance?: () => void
+}) {
   const navigate = useNavigate()
   const [preferences, setPreferences] = useState<Preferences>()
   const [avatar, setAvatar] = useState<string>()
@@ -165,6 +173,8 @@ export function AccountSettings({ profile, visible }: { profile: AccountProfile;
   return (
     <ProfileLayout
       hidden={!visible}
+      active={active}
+      onSelect={onSelect}
       identity={<>
         <div className="profile-photo">{avatar ? <img src={avatar} alt="" /> : <span aria-hidden="true">{profile.firstName[0]}{profile.lastName[0]}</span>}</div>
         <div className="profile-summary-copy"><strong>{profile.firstName} {profile.lastName}</strong><p>{profile.email}</p></div>
@@ -201,6 +211,9 @@ export function AccountSettings({ profile, visible }: { profile: AccountProfile;
           </form>
         </>,
         Preferences: <>
+        {preferences && <AllowanceEditor active={visible && active === 'Preferences'} currency={preferences.currency}
+          timezone={preferences.timezone} focusRequest={allowanceFocusRequest} />}
+        {onBackFromAllowance && <button className="auth-text-action plan-link" type="button" onClick={onBackFromAllowance}>‹ Back to spending overview</button>}
         {preferencesError && <p className="auth-error" role="alert">{preferencesError}{' '}
           <button className="auth-text-action" onClick={() => { setPreferencesError(''); setPreferencesRevision(value => value + 1) }}>Retry</button>
         </p>}

@@ -31,4 +31,6 @@ With the API configured, registration, email verification and resend, password r
 
 In explicit demo mode, registration and recovery use demo code `012345`. The demo dashboard uses sample figures.
 
-The signed-in Expenses tab uses the backend for recording, filtering, editing, and deleting expenses. Expense currency is fixed after creation. If a save is interrupted, use **Resume expense** to retry the same submission while the app remains open. Home loads today's spending, seven daily totals, and recent expenses from the dashboard summary endpoint. Budget-dependent metrics, income, and notification delivery are still upcoming.
+The signed-in Expenses screen uses the backend for recording, filtering, editing, and deleting expenses. The Income screen shows a paginated history, totals this month's records separately by currency, and counts the categories used. If a save is interrupted, use **Resume expense** or **Resume income** to retry the same submission while the app remains open.
+
+Budgets supports creating, updating and archiving monthly spending plans. **Edit allowance** opens the Daily allowance section in Profile → Preferences. Home shows the effective daily allowance when one exists. Daily spending and recent expenses come from the dashboard summary API. The spending streak on Home is sample data.

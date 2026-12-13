@@ -1,18 +1,19 @@
 import { Bell, ShieldCheck, SlidersHorizontal, UserRound } from 'lucide-react'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode } from 'react'
 import './profile.css'
 
 const icons = { Account: UserRound, Preferences: SlidersHorizontal, Notifications: Bell, Security: ShieldCheck }
-type Section = keyof typeof icons
+export type ProfileSection = keyof typeof icons
 
-export function ProfileLayout({ identity, panels, feedback, hidden }: {
+export function ProfileLayout({ identity, panels, feedback, hidden, active, onSelect }: {
   identity: ReactNode
-  panels: Partial<Record<Section, ReactNode>>
+  panels: Partial<Record<ProfileSection, ReactNode>>
   feedback?: ReactNode
   hidden?: boolean
+  active: ProfileSection
+  onSelect: (section: ProfileSection) => void
 }) {
-  const [active, setActive] = useState<Section>('Account')
-  const sections = Object.keys(icons) as Section[]
+  const sections = Object.keys(icons) as ProfileSection[]
   return (
     <div className="profile-layout" hidden={hidden}>
       <header className="profile-heading"><h1>Profile</h1></header>
@@ -24,7 +25,7 @@ export function ProfileLayout({ identity, panels, feedback, hidden }: {
               const Icon = icons[name]
               return (
                 <button key={name} type="button" aria-pressed={active === name} aria-controls={`profile-panel-${name}`}
-                  onClick={() => setActive(name)}>
+                  onClick={() => onSelect(name)}>
                   <Icon size={18} aria-hidden="true" />{name}
                 </button>
               )

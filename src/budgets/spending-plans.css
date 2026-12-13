@@ -1,0 +1,28 @@
+.plan-workspace {
+  display: grid;
+  gap: clamp(.9rem, 2.5vw, 1.5rem);
+  width: min(100%, 54rem);
+  margin-inline: auto;
+  padding: clamp(1.25rem, 4vw, 2.5rem) var(--dash-gutter);
+}
+.plan-workspace[hidden] { display: none; }
+.plan-heading, .plan-card, .plan-editor { display: grid; gap: .8rem; min-width: 0; }
+.plan-heading h1 { font: 800 clamp(2.2rem, 5vw, 3.6rem)/1 var(--font-display); letter-spacing: -.045em; }
+.plan-heading .welcome-action { width: 100%; }
+.plan-card { padding: clamp(1rem, 3vw, 1.5rem); border: 1px solid var(--dash-line); border-radius: var(--radius-card); background: var(--pace-surface); }
+.plan-card h2 { font: 750 1.3rem/1.2 var(--font-display); }
+.plan-amount { color: var(--pace-leaf); font: 750 clamp(1.6rem, 5vw, 2.5rem)/1.1 var(--font-display); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.plan-amount[data-over] { color: light-dark(#a12623, #ffada2); }
+.plan-progress { width: 100%; height: .65rem; accent-color: var(--pace-leaf); }
+.plan-link { justify-self: start; }
+.plan-secondary { min-height: 2.75rem; padding: .5rem 1rem; border-radius: var(--radius-control); background: var(--dash-soft); color: var(--pace-ink); font-weight: 750; }
+.plan-secondary:hover { outline: 1px solid var(--pace-border); }
+.plan-note { padding: .7rem .8rem; border-radius: var(--radius-control); background: var(--dash-soft); color: var(--pace-ink); }
+.plan-editor .welcome-action { width: fit-content; min-height: 2.75rem; padding-inline: 1rem; }
+.allowance-settings { gap: .8rem; scroll-margin-top: 1rem; }
+.allowance-settings h3:focus { outline: 2px solid var(--pace-leaf); outline-offset: 3px; }
+.allowance-amounts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); gap: .45rem; margin-top: .35rem; font-size: .85rem; }
+.allowance-amounts dt { color: var(--pace-muted); }
+.allowance-amounts dd { margin: 0; overflow-wrap: anywhere; font-weight: 700; font-variant-numeric: tabular-nums; }
+.allowance-settings summary { padding-block: .65rem; cursor: pointer; font-weight: 650; }
+.allowance-history-list > li { border-top: 1px solid var(--dash-line); padding-block: .65rem; }

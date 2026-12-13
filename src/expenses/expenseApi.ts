@@ -1,5 +1,3 @@
-import { accountRequest } from '../auth/session'
-
 export const currencies = ['NGN', 'USD', 'GBP', 'EUR', 'GHS', 'CAD', 'ZAR'] as const
 export const paymentMethods = { cash: 'Cash', card: 'Card', bank_transfer: 'Bank transfer', mobile_money: 'Mobile money', other: 'Other' }
 export type Currency = typeof currencies[number]
@@ -20,8 +18,6 @@ export type Expense = Omit<ExpenseDraft, 'categoryId'> & {
   updatedAt: string
 }
 export type ExpensePage = { items: Expense[]; page: number | string; pageSize: number | string; totalCount: number | string }
-export const expensePath = '/api/expenses'
-export const detailPath = (id: string) => `${expensePath}/${encodeURIComponent(id)}`
 
 export function calendarToday(timezone: string) {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: timezone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts()
@@ -34,6 +30,19 @@ export function decimalAmount(input: string) {
   const [whole, fraction = ''] = input.split('.')
   const cents = fraction.padEnd(2, '0')
   return BigInt(whole) || cents !== '00' ? `${BigInt(whole)}.${cents}` : null
+}
+
+export function decimalAmountFromInput(input: string, currency: Currency) {
+  const symbol = new Intl.NumberFormat('en-NG', { style: 'currency', currency })
+    .formatToParts(0).find(part => part.type === 'currency')?.value
+  let amount = input.trim()
+  if (amount.slice(0, currency.length).toUpperCase() === currency) {
+    amount = amount.slice(currency.length).trimStart()
+  } else if (symbol && amount.startsWith(symbol)) {
+    amount = amount.slice(symbol.length).trimStart()
+  }
+  if (amount.includes(',') && !/^\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?$/.test(amount)) return null
+  return decimalAmount(amount.replaceAll(',', ''))
 }
 
 export function serializeExpense(body: object) {
@@ -64,10 +73,4 @@ export function formatExpenseAmount(amount: string, currency: Currency) {
   const [whole, fraction = ''] = decimal.split('.')
   const formatter = new Intl.NumberFormat('en-NG', { style: 'currency', currency, minimumFractionDigits: 2, maximumFractionDigits: 2 })
   return formatter.formatToParts(BigInt(whole)).map(part => part.type === 'fraction' ? fraction.padEnd(2, '0') : part.value).join('')
-}
-
-export function saveExpense(body: ExpenseValues | ExpenseDraft, id?: string) {
-  return accountRequest<Expense>(id ? detailPath(id) : expensePath, {
-    method: id ? 'PUT' : 'POST', body, parse: parseExpense, serialize: serializeExpense,
-  })
 }

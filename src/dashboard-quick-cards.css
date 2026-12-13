@@ -1,0 +1,62 @@
+.dash-home-body > .dash-quick-card {
+  margin-block: 1rem;
+  padding: clamp(.9rem, 3vw, 1.35rem);
+  border: 1px solid var(--dash-line);
+  border-radius: 1rem;
+  background: var(--pace-surface);
+}
+
+.dash-home-body .dash-quick-card h2 { font-size: clamp(1.05rem, 3vw, 1.25rem); }
+.dash-action-list { display: grid; gap: .5rem; margin-top: .75rem; }
+.dash-action-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: .7rem;
+  min-height: 3.15rem;
+  padding: .55rem .7rem;
+  border-radius: .75rem;
+  background: color-mix(in srgb, var(--dash-soft) 52%, var(--pace-surface));
+  color: var(--pace-leaf);
+  text-align: start;
+}
+.dash-action-row:hover { background: var(--dash-soft); }
+.dash-action-icon {
+  display: grid;
+  place-items: center;
+  width: 2.15rem;
+  aspect-ratio: 1;
+  border-radius: .65rem;
+  background: var(--pace-surface);
+}
+.dash-action-label { display: grid; gap: .1rem; font-size: .94rem; }
+.dash-action-label small { color: var(--pace-muted); font-size: .75rem; }
+.dash-action-arrow { color: var(--pace-muted); }
+@media (min-width: 48rem) {
+  .dash-action-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.dash-streak-content { display: flex; align-items: center; gap: .85rem; margin-top: .55rem; }
+.dash-streak-flame {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  border-radius: 1.2rem;
+  background: #fff0d9;
+  font-size: 2rem;
+}
+.dash-streak-content strong { font: 800 2rem/1 var(--font-display); letter-spacing: -.03em; }
+.dash-streak-content p { color: var(--pace-muted); font-size: .825rem; }
+.dash-streak-content .dash-streak-sample { font-size: .75rem; }
+
+.dash-tile-list { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .2rem; margin-top: .65rem; max-width: 29rem; }
+.dash-tile-button { display: grid; justify-items: center; gap: .35rem; width: 100%; border-radius: .7rem; padding: .2rem 0; font-size: clamp(.64rem, 2.8vw, .9rem); font-weight: 650; }
+.dash-tile-button:disabled { opacity: .55; cursor: default; }
+.dash-tile-button:not(:disabled):hover { background: var(--dash-paper); }
+.dash-tile-icon { display: grid; place-items: center; width: clamp(2rem, 10vw, 2.7rem); aspect-ratio: 1; border-radius: .75rem; color: #1c2022; }
+.dash-tile-icon[data-category="Food"] { background: #eab879; }
+.dash-tile-icon[data-category="Transport"] { background: #a9c7eb; }
+.dash-tile-icon[data-category="Gifts"] { background: #d8c2ea; }
+.dash-tile-icon[data-category="Health"] { background: #f1b1c0; }
+.dash-tile-icon[data-category="Groceries"] { background: #a9d7b9; }
