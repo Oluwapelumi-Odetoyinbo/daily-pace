@@ -2,11 +2,11 @@ import { accountRequest } from '../auth/session'
 import { parseExpense, serializeExpense, type Expense, type ExpenseDraft, type ExpensePage, type ExpenseValues } from './expenseApi'
 
 export type RecordKind = 'expense' | 'income'
-export type RecordValues = Omit<ExpenseValues, 'expenseDate'> & { recordDate: string }
-export type RecordDraft = Omit<ExpenseDraft, 'expenseDate'> & { recordDate: string }
-export type FinanceRecord = Omit<Expense, 'expenseDate'> & { recordDate: string; label?: string | null }
-type WireRecord = Omit<FinanceRecord, 'recordDate'> & { incomeDate?: string; expenseDate?: string }
-type RecordPage = Omit<ExpensePage, 'items'> & { items: FinanceRecord[] }
+export type RecordValues = Omit<ExpenseValues, 'expenseDate'> & { recordDate: string; sourceName?: string | null }
+export type RecordDraft = RecordValues & Pick<ExpenseDraft, 'clientSubmissionId' | 'currency'>
+export type FinanceRecord = Omit<Expense, 'expenseDate'> & { kind: RecordKind; recordDate: string; sourceName?: string | null; label?: string | null }
+type WireRecord = Omit<FinanceRecord, 'recordDate' | 'kind'> & { incomeDate?: string; expenseDate?: string }
+export type RecordPage<T = FinanceRecord> = Omit<ExpensePage, 'items'> & { items: T[] }
 
 export const recordsPath = (kind: RecordKind) => kind === 'income' ? '/api/incomes' : '/api/expenses'
 export const recordPath = (kind: RecordKind, id: string) => `${recordsPath(kind)}/${encodeURIComponent(id)}`
@@ -14,7 +14,7 @@ export const recordPath = (kind: RecordKind, id: string) => `${recordsPath(kind)
 function normalize({ incomeDate, expenseDate, ...record }: WireRecord, kind: RecordKind): FinanceRecord {
   const recordDate = kind === 'income' ? incomeDate : expenseDate
   if (!recordDate) throw new Error('Missing record date')
-  return { ...record, recordDate }
+  return { ...record, kind, recordDate }
 }
 
 export async function readRecords(kind: RecordKind, query: URLSearchParams, signal: AbortSignal): Promise<RecordPage> {

@@ -41,18 +41,39 @@ export function QuickActionsCard({ onAddExpense, onAddIncome, onCreateReminder }
   )
 }
 
-export function SpendingStreakCard() {
+export type SpendingStreak = {
+  days: number | string
+  longestDays?: number | string
+  todayQualified?: boolean
+}
+
+export function SpendingStreakCard({ streak, sample = false, loading = false, onConfirmNoSpend, confirming = false, feedback }: {
+  streak?: SpendingStreak | null
+  sample?: boolean
+  loading?: boolean
+  onConfirmNoSpend?: () => void
+  confirming?: boolean
+  feedback?: React.ReactNode
+}) {
+  const current = sample ? 4 : streak?.days
+  const best = sample ? 12 : streak?.longestDays
   return (
     <section className="dash-quick-card" aria-labelledby="spending-streak-title">
       <h2 id="spending-streak-title">Daily spending streak</h2>
       <div className="dash-streak-content">
         <span className="dash-streak-flame" aria-hidden="true">🔥</span>
         <div>
-          <strong>4 days</strong>
-          <p>Personal best: 12 days</p>
-          <p className="dash-streak-sample">Sample streak</p>
+          {current !== undefined ? <strong>{current} {Number(current) === 1 ? 'day' : 'days'}</strong>
+            : <p>{loading ? 'Loading streak…' : 'Streak unavailable'}</p>}
+          {best !== undefined && <p>Personal best: {best} {Number(best) === 1 ? 'day' : 'days'}</p>}
+          {sample && <p className="dash-streak-sample">Sample streak</p>}
+          {streak?.todayQualified && <p>Today counts toward your streak.</p>}
         </div>
       </div>
+      {onConfirmNoSpend && <button className="auth-text-action mt-3" type="button" disabled={confirming} onClick={onConfirmNoSpend}>
+        {confirming ? 'Confirming…' : 'I didn’t spend anything today'}
+      </button>}
+      {feedback}
     </section>
   )
 }

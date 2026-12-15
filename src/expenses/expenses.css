@@ -1,60 +1,192 @@
-.income-workspace { gap: clamp(1.25rem, 3.5vw, 2.25rem); }
-.income-workspace .expense-heading { display: grid; justify-content: stretch; }
-.income-workspace .expense-heading .welcome-action { width: 100%; margin-top: .4rem; }
-.income-workspace .expense-history {
-  padding: clamp(.9rem, 3vw, 1.5rem);
-  border: 1px solid var(--dash-line);
-  border-radius: var(--radius-card);
-  background: var(--pace-surface);
-}
-.income-workspace .expense-record-icon { border-radius: .75rem; color: var(--pace-leaf); font-weight: 750; }
-.income-overview { display: grid; gap: .85rem; }
-.income-stat {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: start;
-  gap: .9rem;
-  padding: clamp(1rem, 3vw, 1.45rem);
-  border: 1px solid var(--dash-line);
-  border-radius: var(--radius-card);
-  background: var(--pace-surface);
-}
-.income-stat-total {
-  background: linear-gradient(110deg, color-mix(in srgb, var(--dash-soft) 60%, var(--pace-surface)), var(--pace-surface) 75%);
-}
-.income-stat-icon {
-  display: grid;
-  place-items: center;
-  width: 2.75rem;
-  aspect-ratio: 1;
-  border-radius: .85rem;
-  background: var(--dash-soft);
+.income-workspace .expense-record-icon {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: .75rem;
+  background: color-mix(in srgb, var(--pace-primary) 42%, var(--pace-surface));
   color: var(--pace-leaf);
 }
-.income-stat-content { display: grid; justify-items: start; gap: .35rem; }
-.income-overview .income-stat h2 { color: var(--pace-muted); font: 650 .875rem/1.3 var(--font-sans); }
-.income-stat strong { color: var(--pace-leaf); font: 750 clamp(1.45rem, 4vw, 2.2rem)/1.1 var(--font-display); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-.income-stat p { font-size: .85rem; }
-.income-stat-value { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem; min-width: 0; }
-.income-stat-value span { color: var(--pace-muted); font-size: .75rem; font-weight: 700; }
-.income-empty {
-  display: grid;
-  justify-items: center;
-  gap: .65rem;
-  margin-block-start: clamp(1rem, 3vw, 1.5rem);
-  padding: clamp(1.5rem, 5vw, 2.5rem) 1rem;
-  border: 1px dashed var(--dash-line);
-  border-radius: var(--radius-card);
+.income-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.income-notice {
+  margin: 0;
+  padding: .75rem .9rem;
+  border-radius: 1rem;
   background: var(--pace-surface);
-  text-align: center;
 }
-.income-empty-art {
-  width: min(100%, 10rem);
+.income-hero {
+  position: relative;
+  display: grid;
+  gap: .85rem;
+  overflow: hidden;
+  padding: 1.15rem 1.15rem 1rem;
+  border-radius: 1.35rem;
+  background:
+    radial-gradient(ellipse at 100% 0%, #3d8f64 0%, transparent 52%),
+    linear-gradient(168deg, #1c4a36, #10281e 68%);
+  color: #f5faef;
+  box-shadow: 0 .85rem 1.8rem rgb(17 46 34 / 14%);
+}
+.income-hero-curves {
+  position: absolute;
+  top: .2rem;
+  right: -1.4rem;
+  width: 9.5rem;
   height: auto;
+  color: rgb(255 255 255 / 22%);
+  pointer-events: none;
 }
-.income-overview .income-empty h2 { font-size: 1.25rem; }
-.income-empty p { color: var(--pace-muted); font-size: .875rem; }
-.income-dialog {
+.income-hero-curves path { fill: none; stroke: currentColor; stroke-width: 1.4; }
+.income-hero-top { display: flex; align-items: center; justify-content: space-between; gap: .75rem; position: relative; }
+.income-hero-month { display: flex; align-items: center; gap: .4rem; margin: 0; font-size: .875rem; font-weight: 650; }
+.income-hero-badge {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 14%);
+  color: #c9f5a8;
+}
+.income-hero-label { position: relative; margin: .15rem 0 0; color: #d5e7d8; font-size: .9375rem; }
+.income-hero-amount {
+  position: relative;
+  margin: 0;
+  font: 750 clamp(1.75rem, 7vw, 2.35rem)/1 var(--font-display);
+  letter-spacing: -.045em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.income-hero-stats {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .75rem;
+  padding-top: .85rem;
+  border-top: 1px solid rgb(255 255 255 / 16%);
+}
+.income-hero-stat {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  color: #d7e8da;
+  font-size: .8125rem;
+  font-weight: 650;
+}
+.income-hero-stat svg { flex: none; color: #b8ed9c; }
+.income-hero-stats .income-hero-stat:last-child { justify-self: end; }
+.income-skeleton-bar {
+  display: block;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dash-soft) 72%, var(--pace-surface));
+  animation: income-skeleton-shimmer 1.35s ease-in-out infinite;
+}
+.income-skeleton-bar[data-hero] {
+  background: rgb(255 255 255 / 16%);
+  animation-name: income-skeleton-shimmer-hero;
+}
+.income-skeleton-bar[data-w="wide"] { width: 55%; height: .85rem; }
+.income-skeleton-bar[data-w="badge"] { width: 2rem; height: 2rem; border-radius: 50%; }
+.income-skeleton-bar[data-w="label"] { width: 48%; height: .8rem; }
+.income-skeleton-bar[data-w="amount"] { width: 78%; height: 2.1rem; border-radius: .65rem; }
+.income-skeleton-bar[data-w="foot"] { width: 70%; height: .75rem; }
+.income-skeleton-stats { align-items: center; }
+.income-skeleton-stats .income-hero-stat:last-child .income-skeleton-bar { margin-inline-start: auto; }
+.income-skeleton-bar[data-w="history-title"] { width: 9rem; height: .95rem; border-radius: .45rem; }
+.income-skeleton-bar[data-w="history-detail"] { width: 6.5rem; height: .7rem; }
+.income-skeleton-bar[data-w="history-amount"] { width: 4.75rem; height: .95rem; }
+@keyframes income-skeleton-shimmer {
+  0%, 100% { opacity: .55; }
+  50% { opacity: 1; }
+}
+@keyframes income-skeleton-shimmer-hero {
+  0%, 100% { opacity: .45; }
+  50% { opacity: .85; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .income-skeleton-bar { animation: none; opacity: .72; }
+  .income-skeleton-bar[data-hero] { opacity: .6; }
+}
+.income-history-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem 1rem;
+  min-height: 2.75rem;
+}
+.income-history-header h2 { margin: 0; font: 750 1.25rem/1.2 var(--font-display); letter-spacing: -.03em; }
+.income-history-header .filter-trigger {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--pace-primary) 42%, var(--pace-surface));
+  color: #163728;
+}
+.income-history-panel {
+  display: grid;
+  gap: .85rem;
+  padding: clamp(.65rem, 2.5vw, 1rem) clamp(.85rem, 3vw, 1.15rem);
+  border-radius: 1.25rem;
+  background: var(--pace-surface);
+  box-shadow: 0 .45rem 1.3rem rgb(17 46 34 / 6%);
+}
+.income-history-panel .expense-records { border: 0; }
+.income-history-panel .expense-records li + li { border-top: 1px solid var(--dash-line); }
+.income-history-panel .expense-records button { padding-inline: 0; }
+.income-skeleton-list { position: relative; list-style: none; margin: 0; padding: 0; }
+.income-skeleton-row {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+  min-height: 4.5rem;
+  padding: 1rem 0;
+}
+.income-skeleton-row + .income-skeleton-row { border-top: 1px solid var(--dash-line); }
+.income-skeleton-icon {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: .75rem;
+  background: color-mix(in srgb, var(--dash-soft) 72%, var(--pace-surface));
+  animation: income-skeleton-shimmer 1.35s ease-in-out infinite;
+}
+.income-skeleton-lines { display: grid; gap: .35rem; }
+.income-create {
+  position: sticky;
+  bottom: .75rem;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: .4rem;
+  width: 100%;
+  min-height: 3.35rem;
+  margin-top: auto;
+  border-radius: 1rem;
+  background: #163728;
+  color: #f5faef;
+  font-weight: 750;
+  box-shadow: 0 .55rem 1.3rem rgb(17 46 34 / 17%);
+}
+.income-create:hover { background: #1d4634; }
+.income-create:disabled { opacity: .6; }
+.income-source-summary {
+  display: grid;
+  gap: .65rem;
+  padding: .9rem;
+  border-radius: var(--radius-control);
+  background: var(--dash-paper);
+}
+.income-source-summary h3 { font-weight: 750; overflow-wrap: anywhere; }
+.income-source-summary dl { display: grid; gap: .55rem; font-size: .875rem; }
+.income-source-summary dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; }
+.income-source-summary dt { color: var(--pace-muted); }
+.income-source-summary dd { font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.record-dialog {
+  --dash-line: var(--pace-border);
+  --dash-paper: color-mix(in srgb, var(--pace-surface) 65%, var(--pace-page));
   position: fixed;
   inset: 0;
   width: min(36rem, calc(100% - 2rem));
@@ -65,24 +197,44 @@
   color: var(--pace-ink);
   overflow-y: auto;
 }
-.income-dialog::backdrop { background: rgb(12 32 22 / 52%); }
-.income-dialog .expense-editor { padding: clamp(1rem, 4vw, 1.6rem); }
+.record-dialog::backdrop { background: rgb(12 32 22 / 52%); }
+.record-dialog .expense-editor { padding: clamp(1rem, 4vw, 1.6rem); border: 0; }
+.record-dialog h2:focus { outline: none; }
+.record-dialog :is(input, select, textarea):focus,
+.record-dialog button:focus-visible {
+  outline: 2px solid var(--pace-leaf);
+  outline-offset: 2px;
+}
 
 .expense-workspace {
   display: grid;
   width: min(100%, 69rem);
   margin-inline: auto;
-  padding: clamp(1.25rem, 4vw, 3rem) var(--dash-gutter);
-  gap: 1.5rem;
+  padding: clamp(1.15rem, 3.2vw, 2.25rem) var(--dash-gutter) clamp(1.75rem, 4vw, 2.75rem);
+  gap: clamp(1.35rem, 3vw, 1.85rem);
+}
+.expense-workspace.record-plan-screen {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 32rem);
+  min-height: calc(100dvh - 4.6rem);
+  padding: .85rem var(--dash-gutter) 1rem;
+  gap: 1rem;
+}
+.expense-workspace.record-plan-screen .expense-record-icon {
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: .75rem;
+  background: color-mix(in srgb, var(--pace-primary) 42%, var(--pace-surface));
+  color: var(--pace-leaf);
 }
 .expense-workspace[hidden] { display: none; }
-.expense-heading, .expense-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; }
-.expense-heading { justify-content: space-between; }
-.expense-heading h1 { font: 800 clamp(2.2rem, 5vw, 3.6rem)/1 var(--font-display); letter-spacing: -.045em; }
-.expense-workspace h2 { font: 750 1.5rem/1.15 var(--font-display); }
-.expense-workspace .welcome-action { width: fit-content; min-height: 2.75rem; padding-inline: 1.15rem; }
-.expense-editor, .expense-history { display: grid; gap: 1rem; }
-.expense-history-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .65rem; }
+.expense-heading, .expense-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem 1rem; }
+.expense-heading { justify-content: flex-end; }
+.expense-workspace h2, .record-dialog h2 { margin: 0; font: 750 1.5rem/1.2 var(--font-display); }
+:is(.expense-workspace, .record-dialog) .welcome-action { width: fit-content; min-height: 2.75rem; padding-inline: 1.15rem; }
+.expense-editor, .expense-history { display: grid; gap: 1.15rem; }
+.expense-history-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .75rem 1rem; min-height: 2.75rem; }
 .expense-editor { padding: clamp(1rem, 3vw, 1.5rem); border: 1px solid var(--dash-line); border-radius: var(--radius-card); background: var(--pace-surface); }
 .expense-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .85rem 1rem; min-width: 0; }
 .expense-fields label { display: grid; align-content: start; gap: .35rem; min-width: 0; font-size: .875rem; font-weight: 650; }
@@ -97,6 +249,7 @@
 }
 .expense-fields textarea { resize: vertical; }
 .expense-notes { grid-column: 1 / -1; }
+.expense-source-field p { margin-top: .35rem; font-size: .875rem; }
 .expense-records { border-block: 1px solid var(--dash-line); }
 .expense-records li + li { border-top: 1px solid var(--dash-line); }
 .expense-records button {
@@ -104,15 +257,136 @@
   width: 100%;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: .7rem;
-  padding: .75rem .25rem;
+  gap: 1rem;
+  min-height: 4.5rem;
+  padding: 1rem 0;
   text-align: start;
 }
 .expense-records button:hover { background: var(--pace-surface); }
-.expense-record-label { display: grid; gap: .15rem; overflow-wrap: anywhere; }
-.expense-record-label span { color: var(--pace-muted); font-size: .8125rem; }
+.expense-record-label { display: grid; gap: .3rem; overflow-wrap: anywhere; }
+.expense-record-label span { color: var(--pace-muted); font-size: .8125rem; line-height: 1.35; }
 .expense-record-icon { position: relative; display: grid; place-items: center; width: 2.35rem; height: 2.35rem; border-radius: 50%; background: var(--dash-soft); }
-.expense-category-dot { position: absolute; bottom: 0; right: 0; width: .65rem; height: .65rem; border-radius: 50%; }
+.expense-category-dot { position: absolute; right: -.08rem; bottom: -.04rem; width: .65rem; height: .65rem; border-radius: 50%; }
 .expense-delete { color: light-dark(#a12623, #ffada2); text-decoration: underline; text-underline-offset: .2em; }
-.expense-workspace :disabled { opacity: .55; cursor: default; }
-.expense-records .tabular-nums { max-width: min(43vw, 16rem); text-align: end; overflow-wrap: anywhere; }
+.expense-records [data-income] { color: var(--pace-leaf); }
+:is(.expense-workspace, .record-dialog) :disabled { opacity: .55; cursor: default; }
+.expense-records .tabular-nums {
+  max-width: min(43vw, 16rem);
+  padding-inline-start: .35rem;
+  text-align: end;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.expense-detail { display: grid; align-content: start; gap: 1.15rem; width: min(100%, 36rem); }
+.expense-detail-back {
+  display: inline-flex;
+  align-items: center;
+  gap: .15rem;
+  justify-self: start;
+  min-height: 2.75rem;
+  color: var(--pace-leaf);
+  font-weight: 700;
+}
+.expense-detail-summary {
+  display: grid;
+  gap: 1rem;
+  padding: 1.15rem 1.15rem 1.2rem;
+  overflow: hidden;
+  border-radius: 1.35rem;
+  background:
+    radial-gradient(ellipse at 100% 0%, #3d8f64 0%, transparent 56%),
+    linear-gradient(168deg, #1b4634, #10281e 62%);
+  color: #f5faef;
+  box-shadow: 0 .85rem 1.8rem rgb(17 46 34 / 14%);
+}
+.expense-detail-identity { display: flex; align-items: center; gap: .8rem; min-width: 0; }
+.expense-detail-identity > div { min-width: 0; }
+.expense-detail-summary .expense-record-icon,
+.income-workspace .expense-detail-summary .expense-record-icon {
+  flex: none;
+  width: 2.85rem;
+  height: 2.85rem;
+  margin: 0;
+  border-radius: 50%;
+  background: #9fe870;
+  color: #163300;
+  font-weight: 750;
+}
+.expense-detail-summary .expense-category-dot { border: 2px solid #143326; }
+.expense-detail-summary h1,
+.expense-detail-summary h2 {
+  margin: 0;
+  color: #f7fbf2;
+  font: 750 clamp(1.25rem, 4vw, 1.6rem)/1.2 var(--font-display);
+  letter-spacing: -.03em;
+}
+.expense-detail-kicker { color: #c9ddcc; font-size: .8125rem; font-weight: 650; }
+.expense-detail-amount {
+  margin: 0;
+  color: #f7fbf2;
+  font: 800 clamp(2.35rem, 9vw, 3.15rem)/.95 var(--font-display);
+  letter-spacing: -.045em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.expense-detail-meta { display: flex; flex-wrap: wrap; gap: .45rem; }
+.expense-detail-summary time, .expense-detail-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  min-height: 1.9rem;
+  padding: .2rem .7rem;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 12%);
+  color: #e7f5e4;
+  font-size: .8125rem;
+  font-weight: 650;
+}
+.expense-detail-facts {
+  display: grid;
+  margin: 0;
+  overflow: hidden;
+  border-radius: 1.15rem;
+  background: var(--pace-surface);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--dash-line) 85%, transparent);
+}
+.expense-detail-facts div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 1rem 1.1rem;
+}
+.expense-detail-facts div + div { border-top: 1px solid var(--dash-line); }
+.expense-detail-facts dt { color: var(--pace-muted); font-size: .8125rem; font-weight: 650; }
+.expense-detail-facts dd { margin: 0; overflow-wrap: anywhere; font-weight: 750; text-align: end; white-space: pre-wrap; }
+.expense-detail-facts .expense-detail-note { display: grid; justify-items: start; }
+.expense-detail-facts .expense-detail-note dd { text-align: start; }
+.expense-detail .income-source-summary {
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 1.15rem;
+  background: var(--pace-surface);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--dash-line) 85%, transparent);
+}
+.expense-detail .income-source-summary h3 {
+  margin: 0;
+  padding: 1rem 1.1rem .2rem;
+  color: var(--pace-muted);
+  font: 650 .8125rem/1.3 var(--font-sans);
+}
+.expense-detail .income-source-summary dl { gap: 0; font-size: 1rem; }
+.expense-detail .income-source-summary dl div {
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .9rem 1.1rem;
+  border-top: 1px solid var(--dash-line);
+}
+.expense-detail .income-source-summary dd { font-weight: 750; text-align: end; }
+.expense-detail .income-source-summary > p { margin: 0; padding: .95rem 1.1rem; }
+.expense-detail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1.25rem; }
+.expense-detail-actions .expense-delete { min-height: 2.75rem; padding-inline: .2rem; }

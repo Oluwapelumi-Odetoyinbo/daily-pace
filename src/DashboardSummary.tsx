@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { CategoryIcon, type Category } from './CategoryPage'
 import { failureMessage } from './auth/accountFlows'
-import { accountRequest } from './auth/session'
+import { accountRequest, ApiError } from './auth/session'
 import { planMoney } from './budgets/spendingPlanApi'
-import { ExpenseCategoryCard, QuickActionsCard, SpendingStreakCard, type ShortcutLabel } from './DashboardQuickCards'
+import { ExpenseCategoryCard, QuickActionsCard, SpendingStreakCard, type ShortcutLabel, type SpendingStreak } from './DashboardQuickCards'
+import { HomeIncomeSource, type IncomeSource } from './HomeIncomeSource'
 import { calendarToday, formatExpenseAmount, type Currency } from './expenses/expenseApi'
 import './dashboard-summary.css'
 
@@ -13,6 +14,8 @@ type Summary = {
   localDate: string
   timezone: string
   summaryCurrency: Currency
+  streak: SpendingStreak | null
+  selectedIncomeSource: IncomeSource | null
   today: {
     spent: string
     otherCurrenciesPresent: boolean
@@ -43,14 +46,15 @@ const quickCategories = [
   { label: 'Groceries', names: ['groceries'] },
 ] as const
 
-export function DashboardSummary({ name, onAddExpense, onViewExpenses, onAddIncome, onCreateReminder, onViewBudgets, onEditAllowance }: {
+export function DashboardSummary({ name, onAddExpense, onViewExpenses, onAddIncome, onCreateReminder, sourceId, onSourceChange, financeRevision }: {
   name: string
   onAddExpense: (categoryId?: string) => void
   onViewExpenses: () => void
   onAddIncome: () => void
   onCreateReminder: () => void
-  onViewBudgets: () => void
-  onEditAllowance: () => void
+  sourceId: string
+  onSourceChange: (id: string) => void
+  financeRevision: number
 }) {
   const [snapshot, setSnapshot] = useState<Summary>()
   const [error, setError] = useState('')
@@ -59,6 +63,11 @@ export function DashboardSummary({ name, onAddExpense, onViewExpenses, onAddInco
   const [categories, setCategories] = useState<Category[]>()
   const [categoryError, setCategoryError] = useState('')
   const [categoryRevision, retryCategories] = useState(0)
+  const [sourceNotice, setSourceNotice] = useState('')
+  const [confirming, setConfirming] = useState(false)
+  const [streakMessage, setStreakMessage] = useState('')
+  const [streakError, setStreakError] = useState('')
+  const confirmingRef = useRef(false)
   const loadedAt = useRef(0)
   const midnightCheck = useRef('')
 
@@ -66,17 +75,24 @@ export function DashboardSummary({ name, onAddExpense, onViewExpenses, onAddInco
     const controller = new AbortController()
     setLoading(true)
     setError('')
-    accountRequest<Summary>('/api/dashboard/summary', { method: 'GET', signal: controller.signal }).then(value => {
+    const query = sourceId ? `?${new URLSearchParams({ incomeSourceId: sourceId })}` : ''
+    accountRequest<Summary>(`/api/dashboard/summary${query}`, { method: 'GET', signal: controller.signal }).then(value => {
       if (controller.signal.aborted) return
       loadedAt.current = Date.now()
       setSnapshot(value)
     }).catch(failure => {
-      if (!controller.signal.aborted) setError(failureMessage(failure))
+      if (controller.signal.aborted) return
+      if (sourceId && failure instanceof ApiError && failure.status === 404) {
+        setSourceNotice('That income source is no longer available.')
+        onSourceChange('')
+      } else {
+        setError(failureMessage(failure))
+      }
     }).finally(() => {
       if (!controller.signal.aborted) setLoading(false)
     })
     return () => controller.abort()
-  }, [revision])
+  }, [revision, sourceId, onSourceChange, financeRevision])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -115,6 +131,9 @@ export function DashboardSummary({ name, onAddExpense, onViewExpenses, onAddInco
   }, [snapshot, loading])
 
   const currentDate = snapshot ? calendarToday(snapshot.timezone) : undefined
+  const streak = snapshot?.streak
+  const canConfirm = Boolean(streak && !streak.todayQualified && snapshot?.localDate === currentDate)
+  const selectedSource = snapshot?.selectedIncomeSource?.incomeId === sourceId ? snapshot.selectedIncomeSource : undefined
   const hour = snapshot ? Number(new Intl.DateTimeFormat('en', { hour: 'numeric', hourCycle: 'h23', timeZone: snapshot.timezone }).format()) : undefined
   const greeting = hour === undefined ? 'Hi' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
   const categoryActions: Partial<Record<ShortcutLabel, () => void>> = {}
@@ -123,13 +142,37 @@ export function DashboardSummary({ name, onAddExpense, onViewExpenses, onAddInco
     if (category) categoryActions[label] = () => onAddExpense(category.id)
   }
 
+  async function confirmNoSpend() {
+    if (!canConfirm || loading || confirmingRef.current) return
+    confirmingRef.current = true
+    setConfirming(true)
+    setStreakMessage('')
+    setStreakError('')
+    try {
+      const result = await accountRequest<{ date: string; streak: SpendingStreak }>('/api/dashboard/no-spend-days/today', { method: 'POST' })
+      setSnapshot(current => current?.localDate === result.date ? { ...current, streak: result.streak } : current)
+      setStreakMessage('No-spend day confirmed.')
+      setRevision(value => value + 1)
+    } catch (failure) {
+      if (failure instanceof ApiError && failure.status === 409) {
+        setStreakError('Today may already have a spending record or confirmation. Check your updated streak.')
+        setRevision(value => value + 1)
+      } else {
+        setStreakError(failureMessage(failure))
+      }
+    } finally {
+      confirmingRef.current = false
+      setConfirming(false)
+    }
+  }
+
   return (
     <>
       <header className="dash-hero">
         <div className="dash-hero-inner dash-summary-hero">
-          <div className="col-start-1">
+          <div className="dash-summary-intro">
             <h1>{greeting}, {name}</h1>
-            {currentDate && <time className="dash-no-limit" dateTime={currentDate}>{headingDate.format(calendarDate(currentDate))}</time>}
+            {currentDate && <time className="dash-summary-date" dateTime={currentDate}>{headingDate.format(calendarDate(currentDate))}</time>}
           </div>
           <div className="dash-summary-amount">
             <h2>{snapshot && snapshot.localDate !== currentDate ? `Spent on ${dateLabel.format(calendarDate(snapshot.localDate))}` : 'Spent today'}
@@ -137,22 +180,24 @@ export function DashboardSummary({ name, onAddExpense, onViewExpenses, onAddInco
             {snapshot && <p className="dash-balance">{formatExpenseAmount(snapshot.today.spent, snapshot.summaryCurrency)}</p>}
             {loading && !snapshot && <p role="status">Loading spending summary…</p>}
             {error && !snapshot && <p>Spending summary unavailable.</p>}
-            {snapshot && (snapshot.today.dailyLimit === null
-              ? <button className="dash-summary-link" type="button" onClick={onEditAllowance}><span>Set daily allowance</span><ChevronRight size={17} aria-hidden="true" /></button>
-              : <div className="dash-no-limit">
-                <p>Daily allowance: {planMoney(snapshot.today.dailyLimit, snapshot.summaryCurrency)}</p>
+            {snapshot && snapshot.today.dailyLimit !== null && (
+              <div className="dash-summary-allowance">
+                <p>Daily allowance {planMoney(snapshot.today.dailyLimit, snapshot.summaryCurrency)}</p>
                 {snapshot.today.remaining !== null && <p>{snapshot.today.remaining.startsWith('-')
                   ? `${planMoney(snapshot.today.remaining.slice(1), snapshot.summaryCurrency)} over the limit`
                   : `${planMoney(snapshot.today.remaining, snapshot.summaryCurrency)} left today`}</p>}
-              </div>)}
+              </div>
+            )}
           </div>
-          <div className="dash-summary-actions">
-            <button className="dash-summary-link" type="button" onClick={onViewBudgets}>
-              <span>View budgets</span><ChevronRight size={17} aria-hidden="true" />
-            </button>
-            <button className="dash-summary-link" type="button" onClick={onViewExpenses}>
-              <span>View expense history</span><ChevronRight size={17} aria-hidden="true" />
-            </button>
+          <div className="dash-summary-bar">
+            <HomeIncomeSource key={financeRevision} sourceId={sourceId} selected={selectedSource} summaryLoading={loading}
+              onSelect={id => { setSourceNotice(''); onSourceChange(id) }}
+              action={
+                <button className="dash-summary-link" type="button" onClick={onViewExpenses}>
+                  <span>View expense history</span><ChevronRight size={17} aria-hidden="true" />
+                </button>
+              } />
+            {sourceNotice && <p className="dash-summary-notice" role="status">{sourceNotice}</p>}
           </div>
         </div>
       </header>
@@ -162,7 +207,10 @@ export function DashboardSummary({ name, onAddExpense, onViewExpenses, onAddInco
           <button className="auth-text-action" type="button" disabled={loading} onClick={() => setRevision(value => value + 1)}>Retry</button>
         </p>}
         <QuickActionsCard onAddExpense={() => onAddExpense()} onAddIncome={onAddIncome} onCreateReminder={onCreateReminder} />
-        <SpendingStreakCard />
+        <SpendingStreakCard streak={streak} loading={loading} confirming={confirming}
+          onConfirmNoSpend={canConfirm && !loading ? confirmNoSpend : undefined}
+          feedback={streakError ? <p className="auth-error" role="alert">{streakError}</p>
+            : streakMessage ? <p role="status">{streakMessage}</p> : undefined} />
         <ExpenseCategoryCard actions={categoryActions} status={categoryError ? <p className="text-muted" role="alert">
             {categoryError}{' '}
             <button className="auth-text-action" type="button" onClick={() => retryCategories(value => value + 1)}>Retry categories</button>
@@ -182,7 +230,8 @@ export function DashboardSummary({ name, onAddExpense, onViewExpenses, onAddInco
                     </span>
                     <span className="dash-expense-label">
                       <strong>{expense.description || expense.category.name}</strong>
-                      <span>{expense.category.name}{expense.category.isArchived ? ' (archived)' : ''} · <time dateTime={expense.expenseDate}>
+                      <span>{expense.description && expense.description !== expense.category.name && `${expense.category.name} · `}
+                        {expense.category.isArchived && 'Archived · '}<time dateTime={expense.expenseDate}>
                         {expense.expenseDate === currentDate ? 'Today' : dateLabel.format(calendarDate(expense.expenseDate))}
                       </time></span>
                     </span>

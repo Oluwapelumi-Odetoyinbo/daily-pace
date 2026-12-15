@@ -62,7 +62,7 @@ const sections = [
   { label: 'Insights', icon: PieChart },
   { label: 'Profile', icon: UserRound },
 ] as const
-type Section = typeof sections[number]['label'] | Exclude<MenuSection, 'Preferences' | 'Security'>
+type Section = typeof sections[number]['label'] | Exclude<MenuSection, 'Preferences' | 'Notifications' | 'Security'>
 type Dialog = 'expense' | 'displayName' | 'email' | 'dailyLimit' | 'currency' | 'resetTime'
   | 'password' | 'devices' | 'logoutAll' | 'terms' | 'privacy' | 'delete'
 const dialogTitles: Record<Dialog, string> = {
@@ -87,9 +87,13 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
   const [expenses, setExpenses] = useState(demoExpenses)
   const [section, setSection] = useState<Section>('Home')
   const [profileSection, setProfileSection] = useState<ProfileSection>('Account')
-  const [allowanceFocusRequest, setAllowanceFocusRequest] = useState(0)
-  const [allowanceFrom, setAllowanceFrom] = useState<'Home' | 'Budgets'>()
+  const [profileReturn, setProfileReturn] = useState<Section>('Home')
+  const [settingsReturn, setSettingsReturn] = useState<Section>('Profile')
+  const [allowanceFrom, setAllowanceFrom] = useState<'Home' | 'Budgets'>('Home')
   const [liveExpenseRequest, setLiveExpenseRequest] = useState<{ categoryId?: string }>()
+  const [expenseHistoryRequest, setExpenseHistoryRequest] = useState(0)
+  const [homeSourceId, setHomeSourceId] = useState('')
+  const [financeRevision, setFinanceRevision] = useState(0)
   const [liveIncomeRequest, setLiveIncomeRequest] = useState<{ categoryId?: string }>()
   const [theme, setTheme] = useState<'light' | 'dark'>(() => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
   const [dialog, setDialog] = useState<Dialog | null>(null)
@@ -172,19 +176,39 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
 
   function requestLiveExpense(categoryId?: string) {
     setLiveExpenseRequest({ categoryId })
-    selectSection('Expenses')
   }
 
   function requestLiveIncome() {
     if (profile) setLiveIncomeRequest({})
-    selectSection('Income')
+    else selectSection('Income')
+  }
+
+  function refreshFinance() {
+    setFinanceRevision(value => value + 1)
   }
 
   function editAllowance(from: 'Home' | 'Budgets') {
     setAllowanceFrom(from)
-    setAllowanceFocusRequest(value => value + 1)
-    setProfileSection('Preferences')
-    selectSection('Profile')
+    selectSection('Allowance')
+  }
+
+  function openAccount(next: ProfileSection) {
+    if (next === 'Account' && section !== 'Profile') setProfileReturn(section)
+    if (next !== 'Account') setSettingsReturn(section)
+    setProfileSection(next)
+    if (section !== 'Profile') selectSection('Profile')
+    else {
+      main.current?.focus({ preventScroll: true })
+      window.scrollTo(0, 0)
+    }
+  }
+
+  function backFromScreen() {
+    if (section === 'Profile' && backDestination === 'Profile') {
+      openAccount('Account')
+      return
+    }
+    selectSection(backDestination)
   }
 
   function openDialog(next: Dialog, category?: Category) {
@@ -269,43 +293,57 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
       : { text: `That’s ${formatMoney(amount - remaining)} over today’s limit.`, over: true })
   }
 
+  const accountTitle = profileSection === 'Account' ? 'My Profile'
+    : profileSection === 'Notifications' ? 'Notification Settings' : profileSection
+  const backDestination = section === 'Profile' ? profileSection === 'Account' ? profileReturn : settingsReturn
+    : section === 'Allowance' ? allowanceFrom : 'Home'
+  const heading = section === 'Home' ? undefined
+    : section === 'Profile' ? profile ? accountTitle : 'Profile'
+      : section === 'Allowance' ? 'Daily allowance'
+        : section === 'Categories' ? 'Financial categories' : section === 'Insights' ? 'Analytics' : section
+  const addMenu = <DashboardMenu add onSelect={next => {
+    if (next === 'Expenses') openDialog('expense')
+    else if (next === 'Income') requestLiveIncome()
+    else if (next === 'Reminders') selectSection(next)
+  }} />
+
   return (
     <div className="pace-dashboard" data-home={section === 'Home' || undefined}
-      data-plan-screen={Boolean(profile && (section === 'Budgets' || (section === 'Profile' && profileSection === 'Preferences' && allowanceFrom))) || undefined}>
-      <nav className="dash-nav" aria-label="Dashboard">
+      data-secondary-screen={Boolean(profile && section !== 'Home') || undefined}>
+      <nav className="dash-nav" data-desktop-only={Boolean(profile) || undefined} aria-label="Dashboard">
         {sections.map(({ label, icon: Icon }, index) => (
           <Fragment key={label}>
-            {index === 2 && (
-              <DashboardMenu add onSelect={next => {
-                if (next === 'Expenses') openDialog('expense')
-                else if (next === 'Income') requestLiveIncome()
-                else if (next === 'Reminders') selectSection(next)
-              }} />
-            )}
-            <button type="button" aria-current={section === label ? 'page' : undefined} onClick={() => selectSection(label)}>
+            {index === 2 && addMenu}
+            <button type="button" aria-current={section === label ? 'page' : undefined}
+              onClick={() => label === 'Profile' && profile ? openAccount('Account') : selectSection(label)}>
               <Icon size={20} aria-hidden="true" /> <span>{label}</span>
             </button>
           </Fragment>
         ))}
       </nav>
+      {profile && section === 'Home' && <nav className="dash-nav dash-mobile-nav" aria-label="Dashboard shortcuts">
+        <button type="button" onClick={() => selectSection('Insights')}><PieChart size={20} aria-hidden="true" />Insights</button>
+        <button type="button" aria-label="Notification Settings" onClick={() => openAccount('Notifications')}>
+          <Bell size={20} aria-hidden="true" />Notifications
+        </button>
+        {addMenu}
+        <button type="button" onClick={() => openAccount('Account')}><UserRound size={20} aria-hidden="true" />Profile</button>
+      </nav>}
       <main className="dash-main" tabIndex={-1} ref={main}>
-        <DashboardMenu active={section === 'Profile' && profileSection !== 'Account' ? profileSection : section} onSelect={next => {
+        <DashboardMenu title={heading}
+          onBack={profile && section !== 'Home' ? backFromScreen : undefined}
+          backLabel={`Back to ${backDestination === 'Profile' ? 'My Profile' : backDestination}`}
+          active={section === 'Profile' && profileSection !== 'Account' ? profileSection : section} onSelect={next => {
           if (next === 'Categories' && profile) navigate('/categories')
-          else if (next === 'Profile' || next === 'Preferences' || next === 'Security') {
-            setAllowanceFrom(undefined)
-            setProfileSection(next === 'Profile' ? 'Account' : next)
-            selectSection('Profile')
-          }
+          else if (next === 'Profile' || next === 'Preferences' || next === 'Notifications' || next === 'Security') openAccount(next === 'Profile' ? 'Account' : next)
+          else if (next === 'Allowance') editAllowance(section === 'Budgets' ? 'Budgets' : 'Home')
           else selectSection(next)
         }} />
-        {section !== 'Home' && section !== 'Profile' && !(profile && (section === 'Expenses' || section === 'Transactions' || section === 'Income' || section === 'Budgets')) && (
-          <div className="dash-intro"><h1>{section === 'Categories' ? 'Financial categories' : section === 'Insights' ? 'Analytics' : section}</h1></div>
-        )}
-
-        {section === 'Home' && profile && <DashboardSummary name={profile.displayName}
-          onAddExpense={requestLiveExpense} onViewExpenses={() => selectSection('Expenses')} onAddIncome={requestLiveIncome}
-          onCreateReminder={() => selectSection('Reminders')} onViewBudgets={() => selectSection('Budgets')}
-          onEditAllowance={() => editAllowance('Home')} />}
+        {section === 'Home' && profile && <DashboardSummary name={profile.nickname?.trim() || profile.displayName} financeRevision={financeRevision}
+          onAddExpense={requestLiveExpense}
+          onViewExpenses={() => { setExpenseHistoryRequest(value => value + 1); selectSection('Expenses') }}
+          onAddIncome={requestLiveIncome} onCreateReminder={() => selectSection('Reminders')}
+          sourceId={homeSourceId} onSourceChange={setHomeSourceId} />}
         {section === 'Home' && !profile && (
           <>
             <section className="dash-hero" aria-labelledby="allowance-title">
@@ -341,7 +379,7 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
             </dl>
             <QuickActionsCard onAddExpense={() => openDialog('expense')} onAddIncome={requestLiveIncome}
               onCreateReminder={() => selectSection('Reminders')} />
-            <SpendingStreakCard />
+            <SpendingStreakCard sample />
             <ExpenseCategoryCard actions={{
               Food: () => openDialog('expense', 'Food'),
               Transport: () => openDialog('expense', 'Transport'),
@@ -360,24 +398,32 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
           </>
         )}
 
-        {profile && <ExpenseWorkspace visible={section === 'Expenses' || section === 'Transactions'} editorRequest={liveExpenseRequest} transactions={section === 'Transactions'}
+        {profile && <ExpenseWorkspace visible={section === 'Expenses'} editorRequest={liveExpenseRequest}
+          historyRequest={expenseHistoryRequest}
+          onRecordChange={refreshFinance}
           clearEditorRequest={() => setLiveExpenseRequest(undefined)} />}
-        {(section === 'Expenses' || section === 'Transactions') && !profile && (
+        {profile && <ExpenseWorkspace visible={section === 'Transactions'} transactions financeRevision={financeRevision} onRecordChange={refreshFinance} />}
+        {section === 'Transactions' && !profile && <section className="dash-expenses">
+          <p className="text-muted">Sign in to see your transaction history.</p>
+          <button className="auth-text-action" type="button" onClick={() => navigate('/login')}>Log in</button>
+        </section>}
+        {section === 'Expenses' && !profile && (
           <section className="dash-expenses">
             <div className="dash-section-heading"><h2>Today’s expenses</h2><button className="dash-link" type="button" onClick={() => openDialog('expense')}>Add expense</button></div>
             <ExpenseList expenses={expenses} money={formatMoney} />
           </section>
         )}
         {section === 'Insights' && profile && <section className="dash-expenses"><p className="text-muted">Spending insights are coming soon.</p></section>}
-        {profile && <ExpenseWorkspace kind="income" visible={section === 'Income'} editorRequest={liveIncomeRequest}
+        {profile && <ExpenseWorkspace kind="income" visible={section === 'Income'} editorRequest={liveIncomeRequest} onRecordChange={refreshFinance}
           clearEditorRequest={() => setLiveIncomeRequest(undefined)} />}
         {section === 'Income' && !profile && <section className="dash-expenses">
           <p className="text-muted">Sign in to record and view income.</p>
           <button className="auth-text-action" type="button" onClick={() => navigate('/login')}>Log in</button>
         </section>}
-        {profile && <BudgetWorkspace visible={section === 'Budgets'} onEditAllowance={() => editAllowance('Budgets')}
-          onBack={() => selectSection('Home')} />}
-        {section === 'Budgets' && !profile && <section className="dash-expenses">
+        {profile && <BudgetWorkspace visible={section === 'Budgets'} allowanceVisible={section === 'Allowance'}
+          onEditAllowance={() => editAllowance('Budgets')} onOpenBudgets={() => selectSection('Budgets')}
+          financeRevision={financeRevision} onPlanChange={refreshFinance} />}
+        {(section === 'Budgets' || section === 'Allowance') && !profile && <section className="dash-expenses">
           <p className="text-muted">Sign in to create and manage budgets.</p>
           <button className="auth-text-action" type="button" onClick={() => navigate('/login')}>Log in</button>
         </section>}
@@ -402,9 +448,7 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
           </section>
         )}
         {profile && <AccountSettings profile={profile} visible={section === 'Profile'} active={profileSection}
-          onSelect={next => { setAllowanceFrom(undefined); setProfileSection(next) }}
-          allowanceFocusRequest={allowanceFocusRequest}
-          onBackFromAllowance={allowanceFrom ? () => { selectSection(allowanceFrom); setAllowanceFrom(undefined) } : undefined} />}
+          onSelect={openAccount} onRegionChange={refreshFinance} />}
         {section === 'Profile' && !profile && (
           <ProfileLayout
             active={profileSection === 'Notifications' ? 'Preferences' : profileSection}

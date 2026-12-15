@@ -1,4 +1,6 @@
 import { type FormEvent, type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { Banknote, ChevronLeft, CreditCard, Landmark, Plus, Smartphone, Wallet, type LucideIcon } from 'lucide-react'
 import { CategoryIcon, type Category } from '../CategoryPage'
 import { failureMessage } from '../auth/accountFlows'
 import { accountRequest, ApiError } from '../auth/session'
@@ -9,34 +11,54 @@ import {
   type PaymentMethod,
 } from './expenseApi'
 import { IncomeOverview } from './IncomeOverview'
-import { readRecord, readRecords, recordPath, saveRecord, type FinanceRecord, type RecordDraft, type RecordKind, type RecordValues } from './recordApi'
+import { IncomeSourceDetails } from './IncomeSourceDetails'
+import { ExpenseIncomeSource } from './ExpenseIncomeSource'
+import { readIncomeSource, type ExpenseSource } from './expenseSources'
+import { readRecord, readRecords, recordPath, saveRecord, type FinanceRecord, type RecordDraft, type RecordKind, type RecordPage, type RecordValues } from './recordApi'
+import { readTransactions, type HistoryRecord } from './transactionApi'
+import { TransactionFilterOptions } from './TransactionFilterOptions'
 import './expenses.css'
 
-const emptyFilters = { Search: '', From: '', To: '', CategoryId: '', Currency: '', PaymentMethod: '' }
+const emptyFilters = { Search: '', From: '', To: '', CategoryId: '', Currency: '', PaymentMethod: '', Type: '', IncomeSourceId: '' }
 const pageSize = 20
 type Preferences = { currency: Currency; timezone: string }
 type Editor = 'new' | FinanceRecord
 
-export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, transactions = false, kind = 'expense' }: {
+export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, transactions = false, kind: workspaceKind = 'expense', historyRequest = 0, financeRevision = 0, onRecordChange }: {
   visible: boolean
   editorRequest?: { categoryId?: string }
-  clearEditorRequest: () => void
+  clearEditorRequest?: () => void
   transactions?: boolean
   kind?: RecordKind
+  historyRequest?: number
+  financeRevision?: number
+  onRecordChange?: () => void
 }) {
-  const income = kind === 'income'
-  const label = income ? 'Income' : 'Expense'
   const headingId = useId()
   const editorId = useId()
+  const sourceNameHintId = useId()
   const [filters, setFilters] = useState(emptyFilters)
   const [page, setPage] = useState(1)
-  const [result, setResult] = useState<Awaited<ReturnType<typeof readRecords>>>()
+  const [result, setResult] = useState<RecordPage<HistoryRecord>>()
   const [revision, setRevision] = useState(0)
   const [categories, setCategories] = useState<Category[]>()
   const [preferences, setPreferences] = useState<Preferences>()
   const [editor, setEditor] = useState<Editor>()
+  const existing = editor && editor !== 'new' ? editor : undefined
+  const kind = existing?.kind ?? workspaceKind
+  const income = kind === 'income'
+  const label = income ? 'Income' : 'Expense'
+  const historyName = transactions ? 'transactions' : income ? 'income' : 'expenses'
+  const [editing, setEditing] = useState(false)
+  const [editorCollapsed, setEditorCollapsed] = useState(false)
   const [requestedCategoryId, setRequestedCategoryId] = useState<string>()
+  const [formVersion, setFormVersion] = useState(0)
+  const [formCurrency, setFormCurrency] = useState<Currency>()
+  const [formDate, setFormDate] = useState<string>()
+  const [sourceChoice, setSourceChoice] = useState<ExpenseSource | null>()
+  const [linkedSources, setLinkedSources] = useState<Record<string, ExpenseSource>>({})
   const [frozen, setFrozen] = useState<RecordDraft>()
+  const frozenSource = useRef<ExpenseSource | null | undefined>(undefined)
   const [conflict, setConflict] = useState(false)
   const [loading, setLoading] = useState(false)
   const [pending, setPending] = useState(false)
@@ -46,10 +68,17 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
   const [setupError, setSetupError] = useState('')
   const [notice, setNotice] = useState('')
   const activeAction = useRef(false)
+  const dirty = useRef(false)
+  const editorTrigger = useRef<HTMLElement | null>(null)
+  const addButton = useRef<HTMLButtonElement>(null)
+  const historyHeading = useRef<HTMLHeadingElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
+  const handledHistory = useRef(historyRequest)
   const query = new URLSearchParams({ Page: String(page), PageSize: String(pageSize) })
   for (const [key, value] of Object.entries(filters)) if (value) query.set(key, value)
   const listQuery = query.toString()
+  const createOpen = editor === 'new' && !editorCollapsed
+  const needsSetup = visible || createOpen
 
   useEffect(() => {
     if (!visible) return
@@ -57,7 +86,10 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
     setLoading(true)
     setResult(undefined)
     setListError('')
-    readRecords(kind, new URLSearchParams(listQuery), controller.signal).then(data => {
+    const request = transactions
+      ? readTransactions(listQuery, controller.signal)
+      : readRecords(workspaceKind, new URLSearchParams(listQuery), controller.signal)
+    request.then(data => {
       if (controller.signal.aborted) return
       const finalPage = Math.max(1, Math.ceil(Number(data.totalCount) / Number(data.pageSize)))
       if (page > finalPage) setPage(finalPage)
@@ -66,15 +98,30 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
       if (!controller.signal.aborted) setListError(failureMessage(failure))
     }).finally(() => { if (!controller.signal.aborted) setLoading(false) })
     return () => controller.abort()
-  }, [visible, kind, listQuery, page, revision, filters])
+  }, [visible, workspaceKind, transactions, listQuery, page, revision, financeRevision, filters])
+
+  const detailSourceId = existing?.incomeSourceId
+  useEffect(() => {
+    if (!visible || income) return
+    const ids = new Set(transactions ? [] : result?.items.flatMap(record => record.incomeSourceId ? [record.incomeSourceId] : []))
+    if (detailSourceId) ids.add(detailSourceId)
+    const controller = new AbortController()
+    void Promise.allSettled([...ids].map(async id => {
+      const summary = await readIncomeSource(id, controller.signal)
+      if (!controller.signal.aborted) setLinkedSources(current => ({ ...current, [id]: summary }))
+    }))
+    return () => controller.abort()
+  }, [visible, income, transactions, result, detailSourceId])
 
   useEffect(() => {
-    if (!visible) return
+    if (!needsSetup) return
     const controller = new AbortController()
+    const options = { method: 'GET' as const, signal: controller.signal }
+    const getCategories = (type: RecordKind) => accountRequest<Category[]>(`/api/categories?type=${type}&includeArchived=true`, options)
     setSetupError('')
     Promise.all([
-      accountRequest<Category[]>(`/api/categories?type=${kind}&includeArchived=true`, { method: 'GET', signal: controller.signal }),
-      accountRequest<Preferences>('/api/users/me/preferences', { method: 'GET', signal: controller.signal }),
+      transactions ? Promise.all([getCategories('income'), getCategories('expense')]).then(groups => groups.flat()) : getCategories(workspaceKind),
+      accountRequest<Preferences>('/api/users/me/preferences', options),
     ]).then(([rows, savedPreferences]) => {
       if (!controller.signal.aborted) {
         setCategories(rows)
@@ -82,21 +129,88 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
       }
     }).catch(failure => { if (!controller.signal.aborted) setSetupError(failureMessage(failure)) })
     return () => controller.abort()
-  }, [visible, revision, kind])
+  }, [needsSetup, revision, workspaceKind, transactions])
 
   useEffect(() => {
-    if (visible && editorRequest) {
+    if (historyRequest !== handledHistory.current) {
+      handledHistory.current = historyRequest
+      setEditing(false)
+      setEditor(current => {
+        if (current && current !== 'new') {
+          dirty.current = false
+          return undefined
+        }
+        return current
+      })
+      setEditorCollapsed(true)
+    }
+  }, [historyRequest])
+
+  useEffect(() => {
+    if (editorRequest && !pending) {
+      clearEditorRequest?.()
+      if (editor && dirty.current && (editor !== 'new' || !frozen) && !window.confirm(`Discard unsaved ${kind} changes?`)) {
+        setEditorCollapsed(false)
+        return
+      }
+      const trigger = document.activeElement
+      editorTrigger.current = trigger instanceof HTMLElement && trigger !== document.body ? trigger : addButton.current
       setEditor('new')
+      setEditorCollapsed(false)
       setRequestedCategoryId(editorRequest.categoryId)
       setError('')
       setFieldErrors({})
-      clearEditorRequest()
+      resetEditorFields()
     }
-  }, [visible, editorRequest, clearEditorRequest])
+  }, [editorRequest, clearEditorRequest, editor, frozen, kind, pending])
 
-  useEffect(() => { if (visible && editor && !income) heading.current?.focus() }, [editor, visible, income])
+  const editorOpen = createOpen || (visible && !editorCollapsed)
+  useEffect(() => {
+    if (editor && editorOpen && (editor === 'new' || editing)) heading.current?.focus()
+  }, [editor, editorOpen, formVersion, editing])
 
-  async function run(action: () => Promise<void>, handleFailure?: (failure: unknown) => void) {
+  function resetEditorFields() {
+    dirty.current = false
+    setFormCurrency(undefined)
+    setFormDate(undefined)
+    setSourceChoice(undefined)
+    setFormVersion(value => value + 1)
+  }
+
+  function closeEditor() {
+    if (editor && editor !== 'new' && editing) {
+      if (dirty.current && !window.confirm(`Discard unsaved ${kind} changes?`)) return
+      setEditing(false)
+      setError('')
+      resetEditorFields()
+      return
+    }
+    if (dirty.current && (editor !== 'new' || !frozen) && !window.confirm(`Discard unsaved ${kind} changes?`)) return
+    setEditor(undefined)
+    setEditing(false)
+    setError('')
+    resetEditorFields()
+    restoreFocus()
+  }
+
+  function closeDetail() {
+    if (editing && dirty.current && !window.confirm(`Discard unsaved ${kind} changes?`)) return
+    setEditing(false)
+    setEditor(undefined)
+    setError('')
+    resetEditorFields()
+    restoreFocus()
+  }
+
+  function restoreFocus() {
+    requestAnimationFrame(() => {
+      const trigger = editorTrigger.current
+      if (trigger?.isConnected && trigger.getClientRects().length) trigger.focus()
+      else (addButton.current ?? historyHeading.current)?.focus()
+    })
+  }
+
+  async function run(action: () => Promise<void>, handleFailure?: (failure: unknown) => void, conflictMessage?: string) {
     if (activeAction.current) return
     activeAction.current = true
     setPending(true)
@@ -107,14 +221,14 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
       await action()
     } catch (failure) {
       if (failure instanceof ApiError && failure.status === 404) {
-        setError(`This ${kind} record is unavailable. Refreshing your history.`)
+        setError('This record is unavailable. Refreshing your history.')
         setEditor(undefined)
         setRevision(current => current + 1)
       } else if (failure instanceof ApiError && failure.status === 400) {
         setFieldErrors(Object.fromEntries(Object.entries(failure.fields).map(([key, value]) => [key.toLowerCase(), value.join(' ')])))
         setError(failureMessage(failure))
       } else {
-        setError(failureMessage(failure, undefined, 'This submission conflicts with an existing record. Check your history before starting another.'))
+        setError(failureMessage(failure, undefined, conflictMessage ?? 'This submission conflicts with an existing record. Check your history before starting another.'))
       }
       handleFailure?.(failure)
     } finally {
@@ -123,8 +237,15 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
     }
   }
 
-  function openExpense(id: string) {
-    void run(async () => setEditor(await readRecord(kind, id)))
+  function openRecord(record: HistoryRecord, trigger: HTMLButtonElement) {
+    if (dirty.current && (editor !== 'new' || !frozen) && !window.confirm(`Discard unsaved ${kind} changes?`)) return
+    void run(async () => {
+      setEditor(await readRecord(record.kind, record.id))
+      setEditing(false)
+      editorTrigger.current = trigger
+      resetEditorFields()
+      setEditorCollapsed(false)
+    })
   }
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -142,18 +263,33 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
       setFieldErrors({ amount: `Enter a positive amount in ${currency} with up to two decimal places, such as 50,000.00.` })
       return
     }
+    const recordDate = read(kind + 'Date')
+    const selectedSource = sourceChoice === undefined && editor !== 'new' && editor.incomeSourceId
+      ? linkedSources[editor.incomeSourceId] : sourceChoice
+    if (!income && selectedSource && (selectedSource.currency !== currency || selectedSource.incomeDate > recordDate)) {
+      setFieldErrors({ incomesourceid: 'Choose a source in the same currency received on or before the expense date, or choose No source.' })
+      return
+    }
     const values: RecordValues = {
-      categoryId: read('categoryId'), amount, recordDate: read(kind + 'Date'),
+      categoryId: read('categoryId'), amount, recordDate,
       paymentMethod: read('paymentMethod') as PaymentMethod,
       description: read('description') || null, notes: read('notes') || null,
     }
+    if (income) values.sourceName = read('sourceName') || null
+    if (!income && sourceChoice !== undefined) {
+      const sourceId = sourceChoice?.incomeId ?? null
+      if (editor === 'new' || sourceId !== (editor.incomeSourceId ?? null)) values.incomeSourceId = sourceId
+    }
     if (editor === 'new') {
+      frozenSource.current = sourceChoice
       submitCreate({ ...values, clientSubmissionId: crypto.randomUUID(), currency })
     } else {
       void run(async () => {
-        await saveRecord(kind, values, editor.id)
-        finish(`${label} updated.`)
-      })
+        const saved = await saveRecord(kind, values, editor.id)
+        finish(`${label} updated.`, saved)
+      }, undefined, income && recordDate !== editor.recordDate
+        ? 'The new income date conflicts with a linked expense. Use a date on or before the expense date, or change its income source first.'
+        : undefined)
     }
   }
 
@@ -164,7 +300,13 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
       setFrozen(undefined)
       finish(`${label} recorded.`)
     }, failure => {
-      if (failure instanceof ApiError && failure.status === 400) setFrozen(undefined)
+      if (failure instanceof ApiError && failure.status === 400) {
+        setFormCurrency(draft.currency)
+        setFormDate(draft.recordDate)
+        setSourceChoice(frozenSource.current)
+        dirty.current = true
+        setFrozen(undefined)
+      }
       if (failure instanceof ApiError && failure.status === 409) {
         setConflict(true)
         setRevision(current => current + 1)
@@ -172,10 +314,23 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
     })
   }
 
-  function finish(message: string) {
+  function finish(message: string, saved?: FinanceRecord) {
+    if (saved) {
+      setEditor(saved)
+      setEditing(false)
+      resetEditorFields()
+      setNotice(message)
+      setRevision(current => current + 1)
+      onRecordChange?.()
+      return
+    }
     setEditor(undefined)
+    setEditing(false)
+    resetEditorFields()
+    restoreFocus()
     setNotice(message)
     setRevision(current => current + 1)
+    onRecordChange?.()
   }
 
   function deleteExpense(expense: FinanceRecord) {
@@ -183,16 +338,25 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
     void run(async () => {
       await accountRequest<void>(recordPath(kind, expense.id), { method: 'DELETE' })
       finish(`${label} deleted.`)
-    })
+    }, undefined, income
+      ? 'This income is linked to one or more expenses. Remove or change their income source before deleting this record.'
+      : undefined)
   }
 
-  const existing = editor && editor !== 'new' ? editor : undefined
+  const showDetail = Boolean(existing)
+  const editorModal = editor === 'new' || editing
   const initial = existing ?? frozen
-  const activeCategories = categories?.filter(category => !category.isArchived) ?? []
+  const activeCategories = categories?.filter(category => !category.isArchived && (!transactions || category.type === kind)) ?? []
   const initialCategoryId = existing?.category.id ?? frozen?.categoryId
     ?? activeCategories.find(category => category.id === requestedCategoryId)?.id ?? ''
   const fieldsDisabled = pending || (editor === 'new' && Boolean(frozen))
   const today = preferences ? calendarToday(preferences.timezone) : undefined
+  const sourceCurrency = existing?.currency ?? frozen?.currency ?? formCurrency ?? preferences?.currency
+  const sourceDate = formDate ?? initial?.recordDate ?? today ?? ''
+  const sourceId = editor === 'new' && frozen ? frozen.incomeSourceId ?? ''
+    : sourceChoice === undefined ? existing?.incomeSourceId ?? '' : sourceChoice?.incomeId ?? ''
+  const selectedSource = (editor === 'new' && frozen ? frozenSource.current : sourceChoice) ?? linkedSources[sourceId]
+  const appliedCount = Object.values(filters).filter(Boolean).length
   const maxPage = Math.max(1, Math.ceil(Number(result?.totalCount ?? 0) / Number(result?.pageSize ?? pageSize)))
 
   function fieldError(name: string) {
@@ -205,31 +369,152 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
     const next = {
       Search: read('Search'), From: read('From'), To: read('To'),
       CategoryId: read('CategoryId'), Currency: read('Currency'), PaymentMethod: read('PaymentMethod'),
+      Type: transactions ? read('Type') : '',
+      IncomeSourceId: transactions ? read('IncomeSourceId') : '',
     }
     if (next.From && next.To && next.From > next.To) return 'The end date must be on or after the start date.'
     setPage(1)
     setFilters(next)
   }
 
+  const detailCategory = categories?.find(item => item.id === existing?.category.id)
+  const detailSourceLabel = existing?.incomeSourceId
+    ? linkedSources[existing.incomeSourceId]?.label ?? result?.items.find(row => row.id === existing.id && row.kind === existing.kind
+      && row.incomeSourceId === existing.incomeSourceId)?.incomeSourceLabel
+    : undefined
+  const planScreen = !showDetail && (!income || !transactions)
+  const incomeScreen = income && !transactions && planScreen
+  const expenseScreen = planScreen && !income && !transactions
+  const filterFields = (
+    <div className="expense-fields">
+      <label className="expense-notes">Search<input type="search" name="Search" defaultValue={filters.Search}
+        placeholder={transactions ? 'Search descriptions, notes or source names' : 'Search descriptions or notes'} /></label>
+      <label>From<input type="date" name="From" defaultValue={filters.From} /></label>
+      <label>To<input type="date" name="To" defaultValue={filters.To} /></label>
+      {transactions ? <TransactionFilterOptions categories={categories} filters={filters} /> : <>
+      <label>Category<select name="CategoryId" defaultValue={filters.CategoryId}>
+        <option value="">All categories</option>
+        {categories?.map(category => <option key={category.id} value={category.id}>{category.name}{category.isArchived ? ' (archived)' : ''}</option>)}
+      </select></label>
+      <label>Currency<select name="Currency" defaultValue={filters.Currency}>
+        <option value="">All currencies</option>
+        {currencies.map(code => <option key={code}>{code}</option>)}
+      </select></label>
+      </>}
+      <label>Payment method<select name="PaymentMethod" defaultValue={filters.PaymentMethod}>
+        <option value="">All methods</option>
+        {Object.entries(paymentMethods).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select></label>
+    </div>
+  )
+
+  function openCreateEditor() {
+    setEditorCollapsed(false)
+    if (editor && editorCollapsed) return
+    if (!income && editor === 'new') { heading.current?.focus(); return }
+    if (!income && dirty.current && !window.confirm('Discard unsaved expense changes?')) return
+    editorTrigger.current = addButton.current
+    setError('')
+    setFieldErrors({})
+    setRequestedCategoryId(undefined)
+    setEditor('new')
+    resetEditorFields()
+  }
+
   return (
-    <section className={income ? "expense-workspace income-workspace" : "expense-workspace"} hidden={!visible} aria-labelledby={headingId}>
-      <header className="expense-heading">
-        <h1 id={headingId}>{transactions ? 'Transactions' : income ? 'Income' : 'Expenses'}</h1>
-        {income && <p className="text-muted">Track money you receive</p>}
-        <button className="welcome-action welcome-action-primary" type="button" disabled={pending}
-          onClick={() => { setError(''); setFieldErrors({}); setRequestedCategoryId(undefined); setEditor('new') }}>{frozen ? `Resume ${kind}` : income ? '+ Add income' : 'Add expense'}</button>
-      </header>
-      {setupError && <p className="auth-error" role="alert">{setupError}{' '}
+    <section className={[
+      'expense-workspace',
+      planScreen && 'record-plan-screen',
+      incomeScreen && 'income-workspace',
+    ].filter(Boolean).join(' ')} hidden={!visible} aria-labelledby={showDetail && existing ? headingId : 'dash-page-title'}>
+      {showDetail && existing ? (
+        <ExpenseDetail headingId={headingId} record={existing} category={detailCategory} sourceLabel={detailSourceLabel}
+          income={income} backLabel={transactions ? 'Transactions' : income ? 'Income' : 'Expenses'} pending={pending}
+          notice={notice} error={editing ? '' : error}
+          onBack={closeDetail} onEdit={() => { setEditorCollapsed(false); setEditing(true); setError(''); setFieldErrors({}) }}
+          onDelete={() => deleteExpense(existing)} />
+      ) : <>
+      {setupError && !(editor && editorModal && !editorCollapsed) && <p className="auth-error" role="alert">{setupError}{' '}
         <button className="auth-text-action" type="button" onClick={() => setRevision(value => value + 1)}>Retry</button>
       </p>}
-      {error && !(income && editor) && <p className="auth-error" role="alert">{error}</p>}
+      {error && !(editor && editorModal && !editorCollapsed) && <p className="auth-error" role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      {editor && (
-        <RecordEditor modal={income} pending={pending} titleId={editorId} onClose={() => setEditor(undefined)}>
-        <form className="expense-editor" key={existing?.id ?? 'new'} onSubmit={submit}>
-          <h2 ref={heading} id={editorId} tabIndex={-1}>{existing ? `${label} details` : income ? 'Add income' : 'Record an expense'}</h2>
-          {income && error && <p className="auth-error" role="alert">{error}</p>}
-          {income && setupError && <button className="auth-text-action" type="button" onClick={() => setRevision(value => value + 1)}>Retry loading settings</button>}
+      {visible && incomeScreen && preferences && <IncomeOverview today={today} currency={preferences.currency} revision={revision} />}
+      {planScreen && (
+        <div className="income-history-header">
+          <h2 ref={historyHeading} tabIndex={-1}>{transactions ? 'Transaction history' : `${label} history`}</h2>
+          <FilterDialog title={transactions ? 'Filter transactions' : income ? 'Filter income' : 'Filter expenses'}
+            triggerLabel="Filter" appliedCount={appliedCount} onApply={applyFilters}
+            onClear={() => { setPage(1); setFilters({ ...emptyFilters }) }}>{filterFields}</FilterDialog>
+        </div>
+      )}
+      <div className={planScreen ? 'income-history-panel' : 'expense-history'}>
+          {loading && !result && !listError && (planScreen
+            ? <RecordHistorySkeleton label={transactions ? 'Loading transaction history' : `Loading ${historyName}`} />
+            : <p role="status">Loading {historyName}…</p>)}
+          {listError && <p className="auth-error" role="alert">{listError}{' '}
+            <button className="auth-text-action" onClick={() => setRevision(value => value + 1)}>Retry</button>
+          </p>}
+          {result?.items.length === 0 && <p className="text-muted">{appliedCount
+            ? `No ${historyName} ${income ? 'matches' : 'match'} these filters.`
+            : `No ${historyName} recorded yet.`}</p>}
+          {result && result.items.length > 0 && (
+            <ul className="expense-records">
+              {result.items.map(expense => {
+                const received = expense.kind === 'income'
+                const category = categories?.find(item => item.id === expense.category.id)
+                const sourceLabel = received ? expense.label?.trim() : undefined
+                const categoryName = expense.category.name
+                const title = (sourceLabel && sourceLabel.toLowerCase() !== categoryName.toLowerCase() ? sourceLabel : undefined)
+                  || expense.description?.trim() || expense.sourceName?.trim() || sourceLabel || categoryName
+                const showsCategory = title.toLowerCase() !== categoryName.toLowerCase()
+                const allocation = expense.incomeSourceId ? expense.incomeSourceLabel ?? linkedSources[expense.incomeSourceId]?.label : undefined
+                const icon = expense.category.icon ?? category?.icon
+                const color = expense.category.color ?? category?.color
+                return (
+                  <li key={`${expense.kind}:${expense.id}`}>
+                    <button type="button" disabled={pending} onClick={event => openRecord(expense, event.currentTarget)}>
+                      <span className="expense-record-icon" aria-hidden="true"><CategoryIcon icon={icon} />
+                        {(transactions || !received) && color && <span className="expense-category-dot" style={{ backgroundColor: color }} aria-hidden="true" />}
+                      </span>
+                      <span className="expense-record-label"><strong>{title}</strong>
+                        <span>{showsCategory ? `${categoryName}${expense.category.isArchived ? ' (archived)' : ''} · ` : expense.category.isArchived ? 'Archived category · ' : ''}
+                          <time dateTime={expense.recordDate}>{recordDateLabel.format(new Date(`${expense.recordDate}T12:00:00Z`))}</time></span>
+                        {!received && expense.incomeSourceId && <span>{allocation ? `Source: ${allocation}` : 'Linked income source'}</span>}
+                      </span>
+                      <strong className="tabular-nums" data-income={received ? true : undefined}>
+                        {transactions && <><span className="sr-only">{received ? 'Income ' : 'Expense '}</span><span aria-hidden="true">{received ? '+' : '−'}</span></>}
+                        {formatExpenseAmount(expense.amount, expense.currency)}
+                      </strong>
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+          {result && maxPage > 1 && <nav className="expense-actions" aria-label={transactions ? 'Transaction pages' : `${label} pages`}>
+            <button className="auth-text-action" type="button" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>Previous</button>
+            <span>Page {page} of {maxPage}</span>
+            <button className="auth-text-action" type="button" disabled={page >= maxPage} onClick={() => setPage(value => value + 1)}>Next</button>
+          </nav>}
+      </div>
+      {(incomeScreen || expenseScreen) && (
+        <button className="income-create" ref={addButton} type="button" disabled={pending}
+          aria-haspopup={editorCollapsed && existing && expenseScreen ? undefined : 'dialog'}
+          onClick={openCreateEditor}><Plus size={18} aria-hidden="true" />
+          {editorCollapsed && editor && editor !== 'new' ? 'Resume editing' : frozen || (editorCollapsed && editor)
+            ? `Resume ${kind}` : income ? 'Add income' : 'Add expense'}</button>
+      )}
+      </>}
+      {editor && (editor === 'new' || editing) && (
+        <div hidden={editorCollapsed}>
+        <RecordEditor modal={editorModal} portal={editor === 'new' || editing} open={editorOpen} pending={pending} titleId={editorId} onClose={closeEditor}>
+        <form className="expense-editor" key={formVersion} onSubmit={submit} onChange={() => { dirty.current = true }}>
+          <h2 ref={heading} id={editorId} tabIndex={-1}>{existing ? `Edit ${kind}` : income ? 'Add income' : 'Add expense'}</h2>
+          {editorModal && error && <p className="auth-error" role="alert">{error}</p>}
+          {editorModal && setupError && <p className="auth-error" role="alert">{setupError}{' '}
+            <button className="auth-text-action" type="button" onClick={() => setRevision(value => value + 1)}>Retry</button>
+          </p>}
           {frozen && !existing && (
             <p role="status">{conflict
               ? 'This submission could not be replayed. Review your history before starting another.'
@@ -240,24 +525,37 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
               <label>Amount<input name="amount" inputMode="decimal" autoComplete="off" defaultValue={initial?.amount} required />{fieldError('amount')}</label>
               <label>Currency
                 {existing ? <input value={existing.currency} readOnly /> : (
-                  <select name="currency" defaultValue={frozen?.currency ?? preferences.currency} required>
+                  <select name="currency" defaultValue={frozen?.currency ?? preferences.currency} required
+                    onChange={event => setFormCurrency(event.currentTarget.value as Currency)}>
                     {currencies.map(code => <option key={code}>{code}</option>)}
                   </select>
                 )}
                 {fieldError('currency')}
               </label>
-              <label>Category<select key={initialCategoryId} name="categoryId" required defaultValue={initialCategoryId}>
+              <label>Category<select name="categoryId" required defaultValue={initialCategoryId}>
                 <option value="" disabled>Select a category</option>
                 {existing && !activeCategories.some(category => category.id === existing.category.id) && (
                   <option value={existing.category.id}>{existing.category.name}{existing.category.isArchived ? ' (archived)' : ''}</option>
                 )}
                 {activeCategories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
               </select>{fieldError('categoryId')}</label>
-              <label>Date<input name={kind + 'Date'} type="date" max={today} defaultValue={initial?.recordDate ?? today} required />{fieldError(kind + 'Date')}</label>
+              <label>Date<input name={kind + 'Date'} type="date" max={today} defaultValue={initial?.recordDate ?? today} required
+                onChange={event => setFormDate(event.currentTarget.value)} />{fieldError(kind + 'Date')}</label>
               <label>Payment method<select name="paymentMethod" required defaultValue={initial?.paymentMethod ?? ''}>
                 <option value="" disabled>Select a payment method</option>
                 {Object.entries(paymentMethods).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>{fieldError('paymentMethod')}</label>
+              {income && <label>Received from (optional)
+                <input name="sourceName" defaultValue={initial?.sourceName ?? ''} maxLength={100} aria-describedby={sourceNameHintId} />
+                <span id={sourceNameHintId} className="text-muted">For example, a gift sender, an employer, or a client.</span>
+                {fieldError('sourceName')}
+              </label>}
+              {!income && sourceCurrency && <ExpenseIncomeSource key={sourceCurrency} currency={sourceCurrency} date={sourceDate}
+                selectedId={sourceId} selected={selectedSource}
+                error={fieldError('incomeSourceId')} onSelect={source => {
+                  setSourceChoice(source)
+                  setFieldErrors(current => ({ ...current, incomesourceid: '' }))
+                }} />}
               <label>Description (optional)<input name="description" defaultValue={initial?.description ?? ''} maxLength={200} />{fieldError('description')}</label>
               <label className="expense-notes">Notes (optional)<textarea name="notes" defaultValue={initial?.notes ?? ''} maxLength={500} rows={2} />{fieldError('notes')}</label>
             </fieldset>
@@ -266,83 +564,112 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
             <button className="welcome-action welcome-action-primary" type="submit" disabled={pending || !categories || !preferences || (!existing && conflict)}>
               {pending ? 'Working…' : frozen && !existing ? 'Retry same submission' : existing ? 'Save changes' : `Save ${kind}`}
             </button>
-            <button className="auth-text-action" type="button" disabled={pending} onClick={() => { setEditor(undefined); setError('') }}>Close</button>
+            <button className="auth-text-action" type="button" disabled={pending} onClick={closeEditor}>{existing ? 'Cancel' : 'Close'}</button>
             {conflict && !existing && <button className="auth-text-action" type="button" onClick={() => {
               setFrozen(undefined); setConflict(false); setEditor(undefined); setError('')
             }}>Discard conflicting draft</button>}
-            {existing && <button className="expense-delete" type="button" disabled={pending} onClick={() => deleteExpense(existing)}>Delete {kind}</button>}
           </div>
         </form>
         </RecordEditor>
-      )}
-      {visible && income && preferences && <IncomeOverview today={today} currency={preferences.currency} revision={revision} />}
-      <div className="expense-history">
-        <div className="expense-history-heading">
-        <h2>{transactions ? 'Transaction history' : `${label} history`}</h2>
-        <FilterDialog title={transactions ? 'Filter transactions' : income ? 'Filter income' : 'Filter expenses'}
-          appliedCount={Object.values(filters).filter(Boolean).length} onApply={applyFilters}>
-          <div className="expense-fields">
-          <label className="expense-notes">Search<input type="search" name="Search" defaultValue={filters.Search} placeholder="Search descriptions or notes" /></label>
-          <label>From<input type="date" name="From" defaultValue={filters.From} /></label>
-          <label>To<input type="date" name="To" defaultValue={filters.To} /></label>
-          <label>Category<select name="CategoryId" defaultValue={filters.CategoryId}>
-            <option value="">All categories</option>
-            {categories?.map(category => <option key={category.id} value={category.id}>{category.name}{category.isArchived ? ' (archived)' : ''}</option>)}
-          </select></label>
-          <label>Currency<select name="Currency" defaultValue={filters.Currency}>
-            <option value="">All currencies</option>
-            {currencies.map(code => <option key={code}>{code}</option>)}
-          </select></label>
-          <label>Payment method<select name="PaymentMethod" defaultValue={filters.PaymentMethod}>
-            <option value="">All methods</option>
-            {Object.entries(paymentMethods).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select></label>
-          </div>
-        </FilterDialog>
         </div>
-        {transactions && <p className="text-muted">Showing recorded expenses. Open Income to see income history.</p>}
-          {loading && <p role="status">Loading {income ? 'income' : 'expenses'}…</p>}
-          {listError && <p className="auth-error" role="alert">{listError}{' '}
-            <button className="auth-text-action" onClick={() => setRevision(value => value + 1)}>Retry</button>
-          </p>}
-          {result?.items.length === 0 && <p className="text-muted">{income
-            ? Object.values(filters).some(Boolean) ? 'No income matches these filters.' : 'No income recorded yet.'
-            : 'No expenses match these filters.'}</p>}
-          {result && result.items.length > 0 && (
-            <ul className="expense-records">
-              {result.items.map(expense => {
-                const category = categories?.find(item => item.id === expense.category.id)
-                const title = expense.description || (income && expense.label) || expense.category.name
-                return (
-                  <li key={expense.id}>
-                    <button type="button" disabled={pending} onClick={() => openExpense(expense.id)}>
-                      <span className="expense-record-icon" aria-hidden="true">{income ? title.charAt(0).toUpperCase() : <CategoryIcon icon={category?.icon} />}
-                        {!income && category && <span className="expense-category-dot" style={{ backgroundColor: category.color }} aria-hidden="true" />}
-                      </span>
-                      <span className="expense-record-label"><strong>{title}</strong>
-                        <span>{expense.category.name}{expense.category.isArchived ? ' (archived)' : ''} · <time dateTime={expense.recordDate}>{income ? incomeDateLabel.format(new Date(expense.recordDate + 'T12:00:00Z')) : expense.recordDate}</time></span>
-                      </span>
-                      <strong className="tabular-nums">{formatExpenseAmount(expense.amount, expense.currency)}</strong>
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          )}
-          {result && maxPage > 1 && <nav className="expense-actions" aria-label={`${label} pages`}>
-            <button className="auth-text-action" type="button" disabled={page <= 1} onClick={() => setPage(value => value - 1)}>Previous</button>
-            <span>Page {page} of {maxPage}</span>
-            <button className="auth-text-action" type="button" disabled={page >= maxPage} onClick={() => setPage(value => value + 1)}>Next</button>
-          </nav>}
-      </div>
+      )}
     </section>
   )
 }
 
-const incomeDateLabel = new Intl.DateTimeFormat('en-NG', { day: 'numeric', month: 'short', timeZone: 'UTC' })
+const recordDateLabel = new Intl.DateTimeFormat('en-NG', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+const paymentIcons: Record<string, LucideIcon> = {
+  cash: Banknote, card: CreditCard, bank_transfer: Landmark, mobile_money: Smartphone, other: Wallet,
+}
 
-function RecordEditor({ modal, pending, titleId, onClose, children }: {
+function RecordHistorySkeleton({ label }: { label: string }) {
+  return (
+    <div className="income-skeleton-history" aria-busy="true">
+      <p className="income-sr" role="status">{label}</p>
+      <ul className="expense-records income-skeleton-list">
+      {[0, 1, 2].map(key => (
+        <li key={key} className="income-skeleton-row">
+          <span className="income-skeleton-icon" />
+          <span className="income-skeleton-lines">
+            <span className="income-skeleton-bar" data-w="history-title" />
+            <span className="income-skeleton-bar" data-w="history-detail" />
+          </span>
+          <span className="income-skeleton-bar" data-w="history-amount" />
+        </li>
+      ))}
+      </ul>
+    </div>
+  )
+}
+
+function ExpenseDetail({ headingId, record, category, sourceLabel, income = false, backLabel, pending, notice, error, onBack, onEdit, onDelete }: {
+  headingId: string
+  record: FinanceRecord
+  category?: Category
+  sourceLabel?: string | null
+  income?: boolean
+  backLabel: string
+  pending: boolean
+  notice: string
+  error: string
+  onBack: () => void
+  onEdit: () => void
+  onDelete: () => void
+}) {
+  const back = useRef<HTMLButtonElement>(null)
+  useEffect(() => { back.current?.focus() }, [record.id])
+  const categoryName = record.category.name
+  const incomeLabel = income ? record.label?.trim() : undefined
+  const title = (incomeLabel && incomeLabel.toLowerCase() !== categoryName.toLowerCase() ? incomeLabel : undefined)
+    || record.description?.trim() || incomeLabel || categoryName
+  const showCategory = title.toLowerCase() !== categoryName.toLowerCase()
+  const receivedFrom = record.sourceName?.trim()
+  const showReceived = Boolean(receivedFrom && receivedFrom.toLowerCase() !== title.toLowerCase())
+  const PaymentIcon = paymentIcons[record.paymentMethod] ?? Wallet
+  const hasFacts = Boolean((!income && record.incomeSourceId) || showReceived || record.notes?.trim())
+  return (
+    <article className="expense-detail">
+      <button className="expense-detail-back" type="button" ref={back} onClick={onBack} aria-label={`Back to ${backLabel}`}>
+        <ChevronLeft size={18} aria-hidden="true" />
+      </button>
+      {error && <p className="auth-error" role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+      <div className="expense-detail-summary">
+        <div className="expense-detail-identity">
+          <span className="expense-record-icon" aria-hidden="true">
+            {category ? <CategoryIcon icon={category.icon} size={22} /> : title.charAt(0).toUpperCase()}
+            {category && <span className="expense-category-dot" style={{ backgroundColor: category.color }} />}
+          </span>
+          <div>
+            <h2 id={headingId}>{title}</h2>
+            {showCategory && <p className="expense-detail-kicker">{record.category.name}{record.category.isArchived ? ' · Archived' : ''}</p>}
+            {!showCategory && record.category.isArchived && <p className="expense-detail-kicker">Archived category</p>}
+          </div>
+        </div>
+        <p className="expense-detail-amount">{formatExpenseAmount(record.amount, record.currency)}</p>
+        <div className="expense-detail-meta">
+          <time dateTime={record.recordDate}>{recordDateLabel.format(new Date(`${record.recordDate}T12:00:00Z`))}</time>
+          <span className="expense-detail-pill"><PaymentIcon size={15} aria-hidden="true" /><span className="sr-only">Payment method </span>{paymentMethods[record.paymentMethod] ?? record.paymentMethod}</span>
+        </div>
+      </div>
+      {hasFacts && <dl className="expense-detail-facts">
+        {!income && record.incomeSourceId && <div><dt>Income source</dt><dd>{sourceLabel ?? 'Linked income source'}</dd></div>}
+        {showReceived && <div><dt>Received from</dt><dd>{receivedFrom}</dd></div>}
+        {record.notes?.trim() && <div className="expense-detail-note"><dt>Notes</dt><dd>{record.notes}</dd></div>}
+      </dl>}
+      {income && <IncomeSourceDetails key={record.id} id={record.id} />}
+      <div className="expense-detail-actions">
+        <button className="welcome-action welcome-action-primary" type="button" disabled={pending} onClick={onEdit}>Edit {income ? 'income' : 'expense'}</button>
+        <button className="expense-delete" type="button" disabled={pending} onClick={onDelete}>Delete {income ? 'income' : 'expense'}</button>
+      </div>
+    </article>
+  )
+}
+
+function RecordEditor({ modal, portal, open, pending, titleId, onClose, children }: {
   modal: boolean
+  portal: boolean
+  open: boolean
   pending: boolean
   titleId: string
   onClose: () => void
@@ -350,10 +677,18 @@ function RecordEditor({ modal, pending, titleId, onClose, children }: {
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   useEffect(() => {
-    if (modal && dialog.current && !dialog.current.open) dialog.current.showModal()
-  }, [modal])
-  return modal ? <dialog className="income-dialog" ref={dialog} aria-labelledby={titleId} onClose={onClose}
-    onCancel={event => { if (pending) event.preventDefault() }}>
+    const element = dialog.current
+    if (!element) return
+    if (open && !element.open) element.showModal()
+    if (!open && element.open) element.close()
+  }, [modal, open])
+  if (!modal) return <>{children}</>
+  const content = <dialog className="record-dialog" ref={dialog} aria-labelledby={titleId}
+    onCancel={event => {
+      event.preventDefault()
+      if (!pending) onClose()
+    }}>
     {children}
-  </dialog> : <>{children}</>
+  </dialog>
+  return portal ? createPortal(content, document.body) : content
 }

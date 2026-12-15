@@ -1,3 +1,4 @@
+import { accountRequest } from '../auth/session'
 import { type Currency, formatExpenseAmount } from '../expenses/expenseApi'
 
 export const budgetsPath = '/api/budgets'
@@ -43,6 +44,18 @@ export type AllowanceDay = {
   rolloverEnabled: boolean
 }
 export type RegionalPreferences = { currency: Currency; timezone: string }
+
+export async function readCurrentBudget(localDate: string, currency: Currency, signal: AbortSignal) {
+  const query = new URLSearchParams({ Month: localDate.slice(0, 7), Currency: currency, PageSize: '20' })
+  for (let page = 1; ; page += 1) {
+    query.set('Page', String(page))
+    const result = await accountRequest<BudgetPage>(`${budgetsPath}?${query}`, { method: 'GET', signal })
+    const budget = result.items.find(item => !item.archivedOn && item.effectiveOn <= localDate)
+    if (budget) return budget
+    if (page * Number(result.pageSize) >= Number(result.totalCount)) return null
+    if (!result.items.length) throw new Error('Incomplete monthly budget results')
+  }
+}
 
 export const allowanceModeLabels = { none: 'Tracking only', manual: 'Manual', automatic: 'Automatic' }
 const dateFormatter = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })

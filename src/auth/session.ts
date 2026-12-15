@@ -7,6 +7,7 @@ export type AccountProfile = {
   lastName: string
   displayName: string
   email: string
+  isEmailVerified: boolean
   nickname?: string | null
   profilePictureUrl?: string | null
 }
