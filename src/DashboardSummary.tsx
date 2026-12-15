@@ -46,8 +46,7 @@ const quickCategories = [
   { label: 'Groceries', names: ['groceries'] },
 ] as const
 
-export function DashboardSummary({ name, onAddExpense, onViewExpenses, onAddIncome, onCreateReminder, sourceId, onSourceChange, financeRevision }: {
-  name: string
+export function DashboardSummary({ onAddExpense, onViewExpenses, onAddIncome, onCreateReminder, sourceId, onSourceChange, financeRevision }: {
   onAddExpense: (categoryId?: string) => void
   onViewExpenses: () => void
   onAddIncome: () => void
@@ -134,8 +133,6 @@ export function DashboardSummary({ name, onAddExpense, onViewExpenses, onAddInco
   const streak = snapshot?.streak
   const canConfirm = Boolean(streak && !streak.todayQualified && snapshot?.localDate === currentDate)
   const selectedSource = snapshot?.selectedIncomeSource?.incomeId === sourceId ? snapshot.selectedIncomeSource : undefined
-  const hour = snapshot ? Number(new Intl.DateTimeFormat('en', { hour: 'numeric', hourCycle: 'h23', timeZone: snapshot.timezone }).format()) : undefined
-  const greeting = hour === undefined ? 'Hi' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening'
   const categoryActions: Partial<Record<ShortcutLabel, () => void>> = {}
   for (const { label, names } of quickCategories) {
     const category = categories?.find(item => !item.isArchived && item.type === 'expense' && names.some(name => name === item.name.trim().toLowerCase()))
@@ -170,10 +167,11 @@ export function DashboardSummary({ name, onAddExpense, onViewExpenses, onAddInco
     <>
       <header className="dash-hero">
         <div className="dash-hero-inner dash-summary-hero">
-          <div className="dash-summary-intro">
-            <h1>{greeting}, {name}</h1>
-            {currentDate && <time className="dash-summary-date" dateTime={currentDate}>{headingDate.format(calendarDate(currentDate))}</time>}
-          </div>
+          {currentDate && (
+            <div className="dash-summary-intro">
+              <time className="dash-summary-date" dateTime={currentDate}>{headingDate.format(calendarDate(currentDate))}</time>
+            </div>
+          )}
           <div className="dash-summary-amount">
             <h2>{snapshot && snapshot.localDate !== currentDate ? `Spent on ${dateLabel.format(calendarDate(snapshot.localDate))}` : 'Spent today'}
               {snapshot?.today.otherCurrenciesPresent ? ` · ${snapshot.summaryCurrency}` : ''}</h2>

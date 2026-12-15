@@ -17,7 +17,7 @@ export function LoginPage() {
     event.preventDefault()
     if (submitting) return
     if (!liveAuthConfigured) {
-      navigate('/demo/dashboard')
+      navigate('/demo/dashboard', { replace: true })
       return
     }
     const data = new FormData(event.currentTarget)

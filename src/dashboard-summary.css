@@ -17,7 +17,7 @@
 
 .dash-summary-date {
   display: block;
-  margin-top: .4rem;
+  margin: 0;
   color: #c5d9c8;
   font-size: .9375rem;
 }

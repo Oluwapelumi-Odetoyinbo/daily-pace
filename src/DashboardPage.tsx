@@ -5,7 +5,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { Fragment, type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
+import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import './dashboard.css'
 import { type AccountProfile } from './auth/session'
 import { AccountSettings } from './auth/AccountSettings'
@@ -62,7 +62,33 @@ const sections = [
   { label: 'Insights', icon: PieChart },
   { label: 'Profile', icon: UserRound },
 ] as const
+const mobileTabs = [
+  { label: 'Home', icon: House },
+  { label: 'Expenses', icon: CreditCard },
+  { label: 'Income', icon: Wallet },
+] as const
 type Section = typeof sections[number]['label'] | Exclude<MenuSection, 'Preferences' | 'Notifications' | 'Security'>
+const dashboardViews: Section[] = [
+  'Home', 'Expenses', 'Income', 'Transactions', 'Budgets', 'Allowance', 'Profile', 'Insights',
+  'Reminders', 'Savings goals', 'Pace Score', 'Categories',
+]
+const profilePanels: ProfileSection[] = ['Account', 'Preferences', 'Notifications', 'Security']
+
+function parseDashboardView(value: string | null): Section {
+  return value && dashboardViews.includes(value as Section) ? value as Section : 'Home'
+}
+
+function parseProfilePanel(value: string | null): ProfileSection {
+  return value && profilePanels.includes(value as ProfileSection) ? value as ProfileSection : 'Account'
+}
+
+function dashboardSearch(section: Section, panel?: ProfileSection) {
+  if (section === 'Home') return ''
+  const params = new URLSearchParams({ view: section })
+  if (section === 'Profile' && panel && panel !== 'Account') params.set('panel', panel)
+  const query = params.toString()
+  return query ? `?${query}` : ''
+}
 type Dialog = 'expense' | 'displayName' | 'email' | 'dailyLimit' | 'currency' | 'resetTime'
   | 'password' | 'devices' | 'logoutAll' | 'terms' | 'privacy' | 'delete'
 const dialogTitles: Record<Dialog, string> = {
@@ -84,11 +110,13 @@ const paceLabels = { steady: 'On pace', ahead: 'Slightly ahead', over: 'Over pac
 
 export function DashboardPage({ profile }: { profile?: AccountProfile }) {
   const navigate = useNavigate()
+  const location = useLocation()
+  const [searchParams] = useSearchParams()
+  const section = parseDashboardView(searchParams.get('view'))
+  const profileSection = section === 'Profile' ? parseProfilePanel(searchParams.get('panel')) : 'Account'
+  const profileReturnRef = useRef<Section>('Home')
+  const settingsReturnRef = useRef<Section>('Profile')
   const [expenses, setExpenses] = useState(demoExpenses)
-  const [section, setSection] = useState<Section>('Home')
-  const [profileSection, setProfileSection] = useState<ProfileSection>('Account')
-  const [profileReturn, setProfileReturn] = useState<Section>('Home')
-  const [settingsReturn, setSettingsReturn] = useState<Section>('Profile')
   const [allowanceFrom, setAllowanceFrom] = useState<'Home' | 'Budgets'>('Home')
   const [liveExpenseRequest, setLiveExpenseRequest] = useState<{ categoryId?: string }>()
   const [expenseHistoryRequest, setExpenseHistoryRequest] = useState(0)
@@ -162,11 +190,17 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
     }
   }
 
-  function selectSection(next: Section) {
-    if (next === section) return
-    setSection(next)
+  function goDashboard(next: Section, panel?: ProfileSection, replace = false) {
+    const search = dashboardSearch(next, panel ?? (next === 'Profile' ? 'Account' : undefined))
+    if (!replace && search === location.search && next === section
+      && (next !== 'Profile' || (panel ?? 'Account') === profileSection)) return
+    navigate({ pathname: location.pathname, search }, { replace })
     main.current?.focus({ preventScroll: true })
     window.scrollTo(0, 0)
+  }
+
+  function selectSection(next: Section) {
+    goDashboard(next)
   }
 
   function signOut(everywhere = false) {
@@ -193,19 +227,14 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
   }
 
   function openAccount(next: ProfileSection) {
-    if (next === 'Account' && section !== 'Profile') setProfileReturn(section)
-    if (next !== 'Account') setSettingsReturn(section)
-    setProfileSection(next)
-    if (section !== 'Profile') selectSection('Profile')
-    else {
-      main.current?.focus({ preventScroll: true })
-      window.scrollTo(0, 0)
-    }
+    if (next === 'Account' && section !== 'Profile') profileReturnRef.current = section
+    if (next !== 'Account') settingsReturnRef.current = section
+    goDashboard('Profile', next)
   }
 
   function backFromScreen() {
-    if (section === 'Profile' && backDestination === 'Profile') {
-      openAccount('Account')
+    if (section === 'Profile' && profileSection !== 'Account') {
+      goDashboard('Profile', 'Account')
       return
     }
     selectSection(backDestination)
@@ -295,9 +324,10 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
 
   const accountTitle = profileSection === 'Account' ? 'My Profile'
     : profileSection === 'Notifications' ? 'Notification Settings' : profileSection
-  const backDestination = section === 'Profile' ? profileSection === 'Account' ? profileReturn : settingsReturn
+  const backDestination = section === 'Profile' ? profileSection === 'Account' ? profileReturnRef.current : settingsReturnRef.current
     : section === 'Allowance' ? allowanceFrom : 'Home'
-  const heading = section === 'Home' ? undefined
+  const homeName = profile ? profile.nickname?.trim() || profile.displayName : displayName
+  const heading = section === 'Home' ? `${greeting}, ${homeName}.`
     : section === 'Profile' ? profile ? accountTitle : 'Profile'
       : section === 'Allowance' ? 'Daily allowance'
         : section === 'Categories' ? 'Financial categories' : section === 'Insights' ? 'Analytics' : section
@@ -321,16 +351,18 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
           </Fragment>
         ))}
       </nav>
-      {profile && section === 'Home' && <nav className="dash-nav dash-mobile-nav" aria-label="Dashboard shortcuts">
-        <button type="button" onClick={() => selectSection('Insights')}><PieChart size={20} aria-hidden="true" />Insights</button>
-        <button type="button" aria-label="Notification Settings" onClick={() => openAccount('Notifications')}>
-          <Bell size={20} aria-hidden="true" />Notifications
+      {profile && <nav className="dash-nav dash-mobile-nav" aria-label="Dashboard">
+        {mobileTabs.map(({ label, icon: Icon }) => (
+          <button key={label} type="button" aria-current={section === label ? 'page' : undefined} onClick={() => selectSection(label)}>
+            <Icon size={20} aria-hidden="true" /><span>{label}</span>
+          </button>
+        ))}
+        <button type="button" aria-current={section === 'Profile' ? 'page' : undefined} onClick={() => openAccount('Account')}>
+          <UserRound size={20} aria-hidden="true" /><span>Profile</span>
         </button>
-        {addMenu}
-        <button type="button" onClick={() => openAccount('Account')}><UserRound size={20} aria-hidden="true" />Profile</button>
       </nav>}
       <main className="dash-main" tabIndex={-1} ref={main}>
-        <DashboardMenu title={heading}
+        <DashboardMenu title={heading} homeHeader={section === 'Home'}
           onBack={profile && section !== 'Home' ? backFromScreen : undefined}
           backLabel={`Back to ${backDestination === 'Profile' ? 'My Profile' : backDestination}`}
           active={section === 'Profile' && profileSection !== 'Account' ? profileSection : section} onSelect={next => {
@@ -339,7 +371,7 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
           else if (next === 'Allowance') editAllowance(section === 'Budgets' ? 'Budgets' : 'Home')
           else selectSection(next)
         }} />
-        {section === 'Home' && profile && <DashboardSummary name={profile.nickname?.trim() || profile.displayName} financeRevision={financeRevision}
+        {section === 'Home' && profile && <DashboardSummary financeRevision={financeRevision}
           onAddExpense={requestLiveExpense}
           onViewExpenses={() => { setExpenseHistoryRequest(value => value + 1); selectSection('Expenses') }}
           onAddIncome={requestLiveIncome} onCreateReminder={() => selectSection('Reminders')}
@@ -348,7 +380,6 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
           <>
             <section className="dash-hero" aria-labelledby="allowance-title">
               <div className="dash-hero-inner">
-              <h1>{greeting}, {displayName}.</h1>
               <div className="dash-allowance-top">
                   <div><h2 id="allowance-title">{remaining < 0 ? "Over your daily limit" : "Available to spend today"}</h2><p className="dash-balance" aria-hidden="true">{balanceVisible ? formatMoney(reveal < 1 ? Math.round(remaining * reveal / 100) * 100 : remaining) : '••••••'}</p>
                   <p className="sr-only">{balanceVisible ? formatMoney(remaining) : 'Amount hidden'}</p>
@@ -452,7 +483,7 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
         {section === 'Profile' && !profile && (
           <ProfileLayout
             active={profileSection === 'Notifications' ? 'Preferences' : profileSection}
-            onSelect={setProfileSection}
+            onSelect={openAccount}
             identity={<>
               <div className="profile-photo">
                 {photo

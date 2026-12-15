@@ -34,10 +34,11 @@ const addItems = [
   { label: 'Reminders', section: 'Reminders', icon: Bell },
 ] as const
 
-export function DashboardMenu({ active, onSelect, add = false, title, onBack, backLabel = 'Back to Home' }: {
-  active?: string; onSelect: (section: MenuSection) => void; add?: boolean; title?: string; onBack?: () => void; backLabel?: string
+export function DashboardMenu({ active, onSelect, add = false, title, homeHeader = false, onBack, backLabel = 'Back to Home' }: {
+  active?: string; onSelect: (section: MenuSection) => void; add?: boolean; title?: string; homeHeader?: boolean
+  onBack?: () => void; backLabel?: string
 }) {
-  return add ? <AddMenu onSelect={onSelect} /> : <NavigationDrawer active={active} onSelect={onSelect} title={title} onBack={onBack} backLabel={backLabel} />
+  return add ? <AddMenu onSelect={onSelect} /> : <NavigationDrawer active={active} onSelect={onSelect} title={title} homeHeader={homeHeader} onBack={onBack} backLabel={backLabel} />
 }
 
 function AddMenu({ onSelect }: { onSelect: (section: MenuSection) => void }) {
@@ -76,13 +77,13 @@ function AddMenu({ onSelect }: { onSelect: (section: MenuSection) => void }) {
   )
 }
 
-function NavigationDrawer({ active, onSelect, title, onBack, backLabel }: {
-  active?: string; onSelect: (section: MenuSection) => void; title?: string; onBack?: () => void; backLabel: string
+function NavigationDrawer({ active, onSelect, title, homeHeader, onBack, backLabel }: {
+  active?: string; onSelect: (section: MenuSection) => void; title?: string; homeHeader?: boolean; onBack?: () => void; backLabel: string
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
   return (
-    <header className={onBack ? 'dash-menu-header dash-menu-header-balanced' : 'dash-menu-header'}>
+    <header className={onBack ? 'dash-menu-header dash-menu-header-balanced' : 'dash-menu-header'} data-home-header={homeHeader || undefined}>
       <div className="dash-menu-inner">
         {onBack && <button className="dash-header-back" type="button" aria-label={backLabel} onClick={onBack}><ChevronLeft size={22} aria-hidden="true" /></button>}
         {title && <h1 className="dash-page-title" id="dash-page-title">{title}</h1>}
