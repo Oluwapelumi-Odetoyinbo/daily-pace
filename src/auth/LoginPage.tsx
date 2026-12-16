@@ -24,12 +24,14 @@ export function LoginPage() {
     setSubmitting(true)
     setError('')
     try {
-      if (await signIn(String(data.get('email') ?? '').trim(), String(data.get('password') ?? ''))) {
-        navigate('/dashboard', { replace: true })
-      }
+      await signIn(String(data.get('email') ?? '').trim(), String(data.get('password') ?? ''))
     } catch (failure) {
-      if (failure instanceof ApiError && [400, 401].includes(failure.status)) {
+      if (failure instanceof ApiError && failure.status === 400) {
+        setError(Object.values(failure.fields).flat().join(' ') || 'Check your email and password and try again.')
+      } else if (failure instanceof ApiError && failure.status === 401) {
         setError('Couldn’t sign in. Check your email and password.')
+      } else if (failure instanceof ApiError && failure.status === 403) {
+        setError('Daily Pace couldn’t verify this sign-in request. Try again from the app.')
       } else if (failure instanceof ApiError && failure.status === 429) {
         setError('Too many sign-in attempts. Wait before trying again.')
       } else {
@@ -78,6 +80,7 @@ export function LoginPage() {
                   autoComplete="current-password"
                   placeholder="Enter your password"
                   required={liveAuthConfigured}
+                  maxLength={128}
                 />
                 <button
                   type="button"
@@ -93,7 +96,6 @@ export function LoginPage() {
             <Link className="auth-text-action login-recovery" to="/forgot-password">Forgot password?</Link>
             <button className="welcome-action welcome-action-primary auth-submit" type="submit" disabled={submitting}>{submitting ? 'Logging in…' : 'Log in'}</button>
             {error && <p className="auth-error" role="alert">{error}</p>}
-            {state?.localSignOut && <p className="login-feedback" role="status">Signed out on this browser. Server sign-out could not be confirmed.</p>}
             <div role="status">{state?.resetComplete && <p className="login-feedback">{liveAuthConfigured ? 'Password updated. Log in with your new password.' : 'Demo password reset complete.'}</p>}</div>
           </form>
 

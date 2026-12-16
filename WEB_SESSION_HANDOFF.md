@@ -1,6 +1,10 @@
 # Daily Pace persistent web sign-in
 
-**Status** · Proposed backend contract for review.
+**Status** · Earlier proposal, superseded by the Railway browser-session release.
+
+The frontend now uses same-origin `/api/web-session` for login, restoration, and logout. Railway owns the session. The Vite proxy and Vercel rewrite forward existing API paths. Local Chromium checks used a simulated backend and passed for reload, a second tab, CSRF recovery, and logout across tabs. Production Vercel deployment and authenticated browser checks are pending.
+
+The proposal below is retained for context.
 
 ## Goal
 

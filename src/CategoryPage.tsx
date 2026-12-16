@@ -5,9 +5,9 @@ import {
   Undo2, Users, Utensils, Wallet, Zap, type LucideIcon,
 } from 'lucide-react'
 import { type FormEvent, useEffect, useRef, useState } from 'react'
-import { Link, Navigate } from 'react-router'
+import { Link } from 'react-router'
 import { failureMessage } from './auth/accountFlows'
-import { accountRequest, ApiError, useAccount } from './auth/session'
+import { accountRequest, ApiError } from './auth/session'
 
 const icons = {
   utensils: Utensils, bus: Bus, 'shopping-basket': ShoppingBasket, fuel: Fuel,
@@ -40,9 +40,8 @@ export function CategoryIcon({ icon, size = 19 }: { icon?: string; size?: number
 }
 const buttonStyle = 'rounded-action border border-current px-4 py-2 text-sm font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50'
 
-export function CategoryPage() {
-  const account = useAccount()
-  return account ? <CategoryManager key={account.id} /> : <Navigate to="/login" replace />
+export function CategoryPage({ accountId }: { accountId: string }) {
+  return <CategoryManager key={accountId} />
 }
 
 function CategoryManager() {

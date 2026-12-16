@@ -23,11 +23,11 @@ The [getdesign.md Wise analysis](https://getdesign.md/wise/design-md) informs th
 
 ## Backend integration
 
-The default Vite dev server and production build both use the Railway API at `https://daily-pace-backend-production.up.railway.app`. Set `VITE_API_BASE_URL` at build time to override that public HTTPS origin. Railway allows the deployed Vercel origin and `http://localhost:5173`. Use that exact hostname and port for local integration testing.
+The browser sends same-origin requests to `/api/`. Vite proxies them to Railway locally, and `vercel.json` forwards them to the same backend in production. Use `http://localhost:5173` for local integration testing and the approved Vercel origin in production.
 
-Run `npm run dev -- --mode demo` to preview demo auth. The sample dashboard is also available directly at `/demo/dashboard`. The live dashboard requires sign-in again after a full page reload because credentials are kept in memory. Use the integration account provided by the backend team.
+Run `npm run dev -- --mode demo` to preview demo auth. The sample dashboard is also available directly at `/demo/dashboard`. The authenticated app restores its session from the server on reload and in new tabs. Use a disposable integration account for authenticated testing.
 
-With the API configured, registration, email verification and resend, password recovery, profile and avatar, password change, sign-out, and account preferences use the backend. Email testing requires an eligible test inbox because the backend uses a test sender. Keep account tokens in memory and use the integration account provided by the backend team.
+Registration, email verification and resend, password recovery, profile and avatar, password change, sign-out, and account preferences use the backend. Email testing requires an eligible test inbox because the backend uses a test sender. The browser manages the HttpOnly session cookie, and the app holds the CSRF token in memory.
 
 In explicit demo mode, registration and recovery use demo code `012345`. The demo dashboard uses sample figures.
 
