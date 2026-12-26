@@ -1,4 +1,5 @@
 import { ArrowDownLeft, ArrowUpRight, Car, Coffee, Gift, Heart, PiggyBank, ShoppingCart } from 'lucide-react'
+import { SkeletonBar, SkeletonSection } from './Skeleton'
 import './dashboard-quick-cards.css'
 
 const shortcuts = [
@@ -57,7 +58,12 @@ export function SpendingStreakCard({ streak, sample = false, loading = false, on
         <span className="dash-streak-flame" aria-hidden="true">🔥</span>
         <div>
           {current !== undefined ? <strong>{current} {Number(current) === 1 ? 'day' : 'days'}</strong>
-            : <p>{loading ? 'Loading streak…' : 'Streak unavailable'}</p>}
+            : loading ? (
+              <SkeletonSection label="Loading streak…">
+                <SkeletonBar width="5.5rem" height="1.1rem" radius=".45rem" />
+                <SkeletonBar width="8rem" height=".75rem" style={{ marginTop: '.45rem' }} />
+              </SkeletonSection>
+            ) : <p>Streak unavailable</p>}
           {best !== undefined && <p>Personal best: {best} {Number(best) === 1 ? 'day' : 'days'}</p>}
           {sample && <p className="dash-streak-sample">Sample streak</p>}
           {streak?.todayQualified && <p>Today counts toward your streak.</p>}

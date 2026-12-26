@@ -228,3 +228,25 @@
   .dash-summary-amount { grid-column: 2; grid-row: 1; text-align: end; }
   .dash-summary-bar { grid-column: 1 / -1; }
 }
+
+.dash-skeleton-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1rem; }
+.dash-skeleton-cards { display: grid; }
+.dash-skeleton-cards .dash-quick-card {
+  margin-block: 1rem;
+  padding: clamp(.9rem, 3vw, 1.35rem);
+  border: 1px solid var(--dash-line);
+  border-radius: 1rem;
+  background: var(--pace-surface);
+}
+.dash-skeleton-status { margin-top: .75rem; }
+.dash-skeleton-recent { padding-block: clamp(1.125rem, 3vw, 1.75rem); }
+.dash-skeleton-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: .8rem;
+  padding-block: .65rem;
+}
+@media (min-width: 48rem) {
+  .dash-skeleton-hero > .skeleton-bar { margin-inline-start: auto; }
+}

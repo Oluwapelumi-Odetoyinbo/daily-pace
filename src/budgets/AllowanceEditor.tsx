@@ -7,6 +7,7 @@ import {
   type AllowanceConfiguration, type AllowanceDay, type AllowanceMode, type AllowanceSettings, type Budget,
 } from './spendingPlanApi'
 import { usePlanDate } from './usePlanDate'
+import { SkeletonBar, SkeletonSection } from '../Skeleton'
 
 function allowanceDraft(value: AllowanceConfiguration, currency: Currency) {
   return { mode: value.mode, currency: value.currency ?? currency, amount: value.dailyAmount ?? '', rollover: value.rolloverEnabled }
@@ -147,7 +148,18 @@ export function AllowanceEditor({ active, currency, timezone, financeRevision, o
       <h2 id={settingsTitle}>Allowance settings</h2>
       <p className="text-muted">Set a daily spending limit. With rollover on, unused allowance can carry into the next eligible day.</p>
       {settingsError && <p className="auth-error" role="alert">{settingsError}{' '}<button className="auth-text-action" onClick={reload}>Retry settings</button></p>}
-      {!settings && !settingsError && <p role="status">Loading allowance settings…</p>}
+      {!settings && !settingsError && (
+        <SkeletonSection label="Loading allowance settings…" className="skeleton-stack">
+          <SkeletonBar width="55%" height=".85rem" />
+          {[0, 1, 2].map(key => (
+            <div key={key}>
+              <SkeletonBar width="28%" height=".75rem" />
+              <SkeletonBar width="100%" height="2.85rem" radius=".85rem" style={{ marginTop: '.4rem' }} />
+            </div>
+          ))}
+          <SkeletonBar width="100%" height="2.85rem" radius=".9rem" />
+        </SkeletonSection>
+      )}
       {settings && <>
         <p className="text-muted"><strong>Current:</strong> <ConfigurationValue value={settings.current} /></p>
         {settings.pending && <p className="plan-note"><strong>Scheduled:</strong> <ConfigurationValue value={settings.pending} /></p>}
@@ -190,7 +202,18 @@ export function AllowanceEditor({ active, currency, timezone, financeRevision, o
         <details onToggle={event => setShowHistory(event.currentTarget.open)}>
           <summary>Allowance history · Last 7 days</summary>
           {historyError && <p className="auth-error" role="alert">{historyError}{' '}<button className="auth-text-action" onClick={reload}>Retry history</button></p>}
-          {!days && !historyError && showHistory && <p role="status">Loading allowance history…</p>}
+          {!days && !historyError && showHistory && (
+            <SkeletonSection label="Loading allowance history…">
+              <ul className="allowance-history-list">
+                {[0, 1, 2].map(key => (
+                  <li key={key}>
+                    <SkeletonBar width="8rem" height=".95rem" radius=".4rem" />
+                    <SkeletonBar width="65%" height=".75rem" style={{ marginTop: '.45rem' }} />
+                  </li>
+                ))}
+              </ul>
+            </SkeletonSection>
+          )}
           {days?.length === 0 && <p className="text-muted">No allowance history available for this period.</p>}
           {days && days.length > 0 && <ul className="allowance-history-list">{days.map(day => (
             <li key={day.localDate}><strong>{planDate(day.localDate)}</strong><AllowanceAmounts day={day} /></li>

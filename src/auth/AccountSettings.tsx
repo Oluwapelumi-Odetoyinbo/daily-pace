@@ -6,6 +6,7 @@ import './profile.css'
 import { type ProfileSection } from './ProfileLayout'
 import { failureMessage } from './accountFlows'
 import { accountRequest, ApiError, clearSession, setProfile, signOut, type AccountProfile } from './session'
+import { SkeletonBar, SkeletonSection } from '../Skeleton'
 
 const spending = {
   notificationsEnabled: 'Spending notifications',
@@ -273,7 +274,7 @@ export function AccountSettings({ profile, visible, active, onSelect, onRegionCh
         {preferencesError && <p className="auth-error" role="alert">{preferencesError}{' '}
           <button className="auth-text-action" onClick={() => { setPreferencesError(''); setPreferencesRevision(value => value + 1) }}>Retry</button>
         </p>}
-        {!preferences && !preferencesError && <p role="status">Loading preferences…</p>}
+        {!preferences && !preferencesError && <PreferencesSkeleton />}
           {preferences && (
             <section className="account-block">
               <h3>Appearance</h3>
@@ -322,7 +323,7 @@ export function AccountSettings({ profile, visible, active, onSelect, onRegionCh
           {preferencesError && <p className="auth-error" role="alert">{preferencesError}{' '}
             <button className="auth-text-action" onClick={() => { setPreferencesError(''); setPreferencesRevision(value => value + 1) }}>Retry</button>
           </p>}
-          {!preferences && !preferencesError && <p role="status">Loading preferences…</p>}
+          {!preferences && !preferencesError && <PreferencesSkeleton blocks={2} rows={3} />}
           {preferences && <>
             <section className="account-block"><h3>Spending</h3>{notificationGroup(spending, 'notificationsEnabled')}</section>
             <section className="account-block"><h3>Personal reminders</h3>{notificationGroup(personal, 'personalRemindersEnabled')}</section>
@@ -395,6 +396,27 @@ export function AccountSettings({ profile, visible, active, onSelect, onRegionCh
         </div>}
       </dialog>
     </section>
+  )
+}
+
+function PreferencesSkeleton({ blocks = 1, rows = 2 }: { blocks?: number; rows?: number }) {
+  return (
+    <SkeletonSection label="Loading preferences…" className="skeleton-stack">
+      {Array.from({ length: blocks }, (_, block) => (
+        <section className="account-block" key={block}>
+          <SkeletonBar width="38%" height="1rem" radius=".45rem" />
+          {Array.from({ length: rows }, (_, row) => (
+            <div className="skeleton-row-between" key={row} style={{ marginTop: '.9rem' }}>
+              <div>
+                <SkeletonBar width="9rem" height=".9rem" radius=".4rem" />
+                <SkeletonBar width="12rem" height=".7rem" style={{ marginTop: '.4rem', maxWidth: '55vw' }} />
+              </div>
+              <SkeletonBar width="3rem" height="1.7rem" radius="999px" />
+            </div>
+          ))}
+        </section>
+      ))}
+    </SkeletonSection>
   )
 }
 

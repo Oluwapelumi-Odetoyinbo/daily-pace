@@ -13,7 +13,6 @@
 }
 .savings-create, .savings-detail { width: min(100%, 46rem); margin-inline: auto; }
 .savings-lede { margin: 0; color: var(--pace-muted); line-height: 1.55; }
-.savings-loading { margin: 0; color: var(--pace-muted); }
 .savings-notice { margin: 0; }
 .savings-note {
   margin: 0;
@@ -542,3 +541,7 @@
   .savings-calendar-grid { gap: .28rem; }
   .savings-calendar-nav strong { min-width: 7.5rem; }
 }
+
+.savings-skeleton-category, .savings-skeleton-detail { display: grid; gap: .85rem; }
+.savings-skeleton-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
+.savings-skeleton-day { border-color: transparent; }

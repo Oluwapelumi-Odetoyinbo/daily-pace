@@ -19,6 +19,7 @@ import {
   type SavingsCalendar, type SavingsContribution, type SavingsContributionDraft, type SavingsKind,
   type SavingsPlan, type SavingsPlanDraft, type SavingsReminder,
 } from './savingsApi'
+import { SkeletonBar, SkeletonSection } from '../Skeleton'
 import './savings.css'
 
 type Screen =
@@ -26,6 +27,105 @@ type Screen =
   | { name: 'category'; kind: SavingsKind }
   | { name: 'create'; kind: SavingsKind }
   | { name: 'detail'; kind: SavingsKind; planId: string; record?: boolean }
+
+function SavingsPlanCardSkeleton() {
+  return (
+    <article className="savings-plan-card">
+      <SkeletonBar width="45%" height="1.05rem" radius=".45rem" />
+      <SkeletonBar width="62%" height=".8rem" />
+      <SkeletonBar width="100%" height=".45rem" />
+      <div className="savings-skeleton-figures">
+        {[0, 1, 2].map(key => (
+          <div key={key}>
+            <SkeletonBar width="70%" height=".65rem" />
+            <SkeletonBar width="90%" height=".95rem" radius=".4rem" style={{ marginTop: '.35rem' }} />
+          </div>
+        ))}
+      </div>
+      <SkeletonBar width="8.5rem" height="2.85rem" radius=".85rem" />
+    </article>
+  )
+}
+
+function SavingsCategorySkeleton() {
+  return (
+    <SkeletonSection label="Loading your savings plans…" className="savings-skeleton-category">
+      <article className="savings-total-card">
+        <SkeletonBar hero width="30%" height=".85rem" />
+        <SkeletonBar hero width="55%" height="2.3rem" radius=".6rem" />
+        <SkeletonBar hero width="42%" height=".8rem" />
+      </article>
+      <div className="savings-plan-list">
+        <SavingsPlanCardSkeleton />
+        <SavingsPlanCardSkeleton />
+      </div>
+    </SkeletonSection>
+  )
+}
+
+function SavingsDetailSkeleton() {
+  return (
+    <SkeletonSection label="Loading savings plan…" className="savings-skeleton-detail">
+      <article className="savings-detail-card">
+        <SkeletonBar width="52%" height=".8rem" />
+        <div className="savings-skeleton-figures">
+          {[0, 1, 2].map(key => (
+            <div key={key}>
+              <SkeletonBar width="70%" height=".65rem" />
+              <SkeletonBar width="90%" height="1.15rem" radius=".4rem" style={{ marginTop: '.35rem' }} />
+            </div>
+          ))}
+        </div>
+        <SkeletonBar width="100%" height=".45rem" />
+        <SkeletonBar width="100%" height="2.85rem" radius=".85rem" />
+      </article>
+      <article className="savings-form-card">
+        <SkeletonBar width="38%" height="1.05rem" radius=".45rem" />
+        <SkeletonBar width="100%" height="2.85rem" radius=".85rem" />
+        <SkeletonBar width="100%" height="2.85rem" radius=".85rem" />
+      </article>
+    </SkeletonSection>
+  )
+}
+
+function SavingsHistorySkeleton() {
+  return (
+    <SkeletonSection label="Loading history…">
+      <ul className="savings-history-list">
+        {[0, 1, 2].map(key => (
+          <li key={key}>
+            <div>
+              <SkeletonBar width="8rem" height=".95rem" radius=".4rem" />
+              <SkeletonBar width="5.5rem" height=".7rem" style={{ marginTop: '.35rem' }} />
+            </div>
+            <SkeletonBar width="4.5rem" height=".95rem" radius=".4rem" />
+          </li>
+        ))}
+      </ul>
+    </SkeletonSection>
+  )
+}
+
+function SavingsCalendarSkeleton({ firstWeekday, days }: { firstWeekday: number; days: number }) {
+  return (
+    <SkeletonSection label="Loading calendar…">
+      <div className="savings-calendar-grid">
+        {['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map(day => (
+          <span key={day} className="savings-calendar-weekday" aria-hidden="true">{day}</span>
+        ))}
+        {Array.from({ length: firstWeekday }, (_, index) => (
+          <span key={`blank-${index}`} className="savings-calendar-blank" aria-hidden="true" />
+        ))}
+        {Array.from({ length: days }, (_, index) => (
+          <span key={index} className="savings-calendar-day savings-skeleton-day">
+            <SkeletonBar width="1.1rem" height=".8rem" radius=".35rem" />
+            <SkeletonBar width=".45rem" height=".45rem" radius="50%" />
+          </span>
+        ))}
+      </div>
+    </SkeletonSection>
+  )
+}
 
 function savingsFailure(failure: unknown, conflict: string): string {
   if (failure instanceof ApiError && failure.status === 429) {
@@ -288,7 +388,7 @@ function SavingsCategory({ kind, preferredCurrency, onCreate, onOpen }: {
           </button>
         </p>
       )}
-      {!plans && !error && <p role="status" className="savings-loading">Loading your savings plans…</p>}
+      {!plans && !error && <SavingsCategorySkeleton />}
 
       {plans && plans.length === 0 && (
         <div className="savings-empty">
@@ -806,7 +906,7 @@ function SavingsPlanDetail({ planId, kind, today, startRecording, onPlanName }: 
           </button>
         </p>
       )}
-      {!plan && !error && <p role="status" className="savings-loading">Loading savings plan…</p>}
+      {!plan && !error && <SavingsDetailSkeleton />}
       {plan && (
         <>
           <article className="savings-detail-card">
@@ -1253,7 +1353,7 @@ function SavingsHistory({ plan }: { plan: SavingsPlan }) {
           </button>
         </p>
       )}
-      {!items && !error && <p role="status" className="savings-loading">Loading history…</p>}
+      {!items && !error && <SavingsHistorySkeleton />}
       {items && items.length === 0 && (
         <p className="savings-empty-copy" role="status">
           {filtered
@@ -1399,7 +1499,7 @@ function SavingsCalendarView({ plan, today }: { plan: SavingsPlan; today: string
           </button>
         </p>
       )}
-      {!calendar && !error && <p role="status" className="savings-loading">Loading calendar…</p>}
+      {!calendar && !error && <SavingsCalendarSkeleton firstWeekday={firstWeekday} days={days} />}
       {calendar && (
         <>
           <div className="savings-calendar-grid" role="grid" aria-label={`Savings in ${monthLabel}`}>

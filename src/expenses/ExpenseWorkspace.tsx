@@ -461,9 +461,9 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
         </div>
       )}
       <div className={planScreen ? 'income-history-panel' : 'expense-history'}>
-          {loading && !result && !listError && (planScreen
-            ? <RecordHistorySkeleton label={transactions ? 'Loading transaction history' : `Loading ${historyName}`} />
-            : <p role="status">Loading {historyName}…</p>)}
+          {loading && !result && !listError && (
+            <RecordHistorySkeleton label={transactions ? 'Loading transaction history' : `Loading ${historyName}…`} />
+          )}
           {listError && <p className="auth-error" role="alert">{listError}{' '}
             <button className="auth-text-action" onClick={() => setRevision(value => value + 1)}>Retry</button>
           </p>}

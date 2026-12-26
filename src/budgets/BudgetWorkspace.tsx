@@ -11,6 +11,7 @@ import { usePlanDate } from './usePlanDate'
 import { AllowanceEditor } from './AllowanceEditor'
 import { FundingPicker, exceedsFunding } from '../expenses/FundingPicker'
 import { subtractMoney, type FundingOption } from '../expenses/fundingApi'
+import { SkeletonBar, SkeletonSection } from '../Skeleton'
 import './spending-plans.css'
 
 const pageSize = 10
@@ -363,7 +364,21 @@ export function BudgetWorkspace({ visible, allowanceVisible, financeRevision, on
         {preferencesError && <p className="auth-error" role="alert">{preferencesError}{' '}
           <button type="button" className="auth-text-action" onClick={reload}>Retry</button>
         </p>}
-        {!preferences && !preferencesError && <p role="status">Loading allowance settings…</p>}
+        {!preferences && !preferencesError && (
+          <div className="plan-card">
+            <SkeletonSection label="Loading allowance settings…" className="skeleton-stack">
+              <SkeletonBar width="45%" height="1.05rem" radius=".45rem" />
+              <SkeletonBar width="75%" height=".8rem" />
+              {[0, 1, 2].map(key => (
+                <div key={key}>
+                  <SkeletonBar width="28%" height=".75rem" />
+                  <SkeletonBar width="100%" height="2.85rem" radius=".85rem" style={{ marginTop: '.4rem' }} />
+                </div>
+              ))}
+              <SkeletonBar width="100%" height="2.85rem" radius=".9rem" />
+            </SkeletonSection>
+          </div>
+        )}
         {preferences && <div className="plan-card">
           <AllowanceEditor active currency={preferences.currency} timezone={preferences.timezone}
             financeRevision={financeRevision} onPlanChange={onPlanChange} onOpenBudgets={onOpenBudgets} />

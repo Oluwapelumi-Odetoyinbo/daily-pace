@@ -8,6 +8,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { failureMessage } from './auth/accountFlows'
 import { accountRequest, ApiError } from './auth/session'
+import { SkeletonBar, SkeletonSection } from './Skeleton'
 
 const icons = {
   utensils: Utensils, bus: Bus, 'shopping-basket': ShoppingBasket, fuel: Fuel,
@@ -176,7 +177,21 @@ function CategoryManager() {
             </div>
           </form>
         )}
-        {loading && <p role="status">Loading categories…</p>}
+        {loading && !selected && (
+          <SkeletonSection label="Loading categories…">
+            <ul className="divide-y divide-[var(--dash-line)] border-y border-[var(--dash-line)]">
+              {[0, 1, 2, 3, 4].map(key => (
+                <li className="flex items-center gap-3 py-3" key={key}>
+                  <SkeletonBar width="2.5rem" height="2.5rem" radius="50%" />
+                  <span className="min-w-0 flex-1">
+                    <SkeletonBar width="8rem" height=".95rem" radius=".4rem" />
+                    <SkeletonBar width="4.5rem" height=".7rem" style={{ marginTop: '.4rem' }} />
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </SkeletonSection>
+        )}
         {loadError && <p className="auth-error" role="alert">{loadError}{' '}
           <button className="auth-text-action" type="button" onClick={() => setRevision(value => value + 1)}>Retry</button>
         </p>}

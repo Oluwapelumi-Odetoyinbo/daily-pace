@@ -3,6 +3,7 @@ import { failureMessage } from './auth/accountFlows'
 import { accountRequest } from './auth/session'
 import { planMoney } from './budgets/spendingPlanApi'
 import { type Currency } from './expenses/expenseApi'
+import { SkeletonBar, SkeletonSection } from './Skeleton'
 
 export type IncomeSource = {
   incomeId: string
@@ -59,7 +60,11 @@ export function HomeIncomeSource({ sourceId, selected, summaryLoading, onSelect,
         {sourceId && !options.some(source => source.incomeId === sourceId) && <option value={sourceId}>Selected income source</option>}
         {options.map(source => <option key={source.incomeId} value={source.incomeId}>{source.label} · {source.currency}</option>)}
       </select>
-      {loading && <p role="status">Loading income sources…</p>}
+      {loading && (
+        <SkeletonSection label="Loading income sources…">
+          <SkeletonBar hero width="45%" height=".75rem" />
+        </SkeletonSection>
+      )}
       {error && <p role="alert">{error}{' '}<button className="dash-source-action" type="button" onClick={() => setRetry(value => value + 1)}>Retry sources</button></p>}
       {!loading && !error && !options.length && <p>No income sources yet.</p>}
       {hasMore && !error && <button className="dash-source-action" type="button" disabled={loading} onClick={() => {

@@ -1,0 +1,31 @@
+.skeleton-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.skeleton-bar {
+  display: block;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--dash-soft, color-mix(in srgb, var(--pace-primary) 23%, var(--pace-surface))) 72%, var(--pace-surface));
+  animation: skeleton-shimmer 1.35s ease-in-out infinite;
+}
+.skeleton-bar[data-hero] {
+  background: rgb(255 255 255 / 16%);
+  animation-name: skeleton-shimmer-hero;
+}
+@keyframes skeleton-shimmer {
+  0%, 100% { opacity: .55; }
+  50% { opacity: 1; }
+}
+@keyframes skeleton-shimmer-hero {
+  0%, 100% { opacity: .45; }
+  50% { opacity: .85; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-bar { animation: none; opacity: .72; }
+  .skeleton-bar[data-hero] { opacity: .6; }
+}
+.skeleton-stack { display: grid; gap: .9rem; }
+.skeleton-row-between { display: flex; align-items: center; justify-content: space-between; gap: 1rem; }

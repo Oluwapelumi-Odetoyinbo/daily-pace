@@ -8,6 +8,7 @@ import { ExpenseCategoryCard, QuickActionsCard, SpendingStreakCard, type Shortcu
 import { HomeIncomeSource, type IncomeSource } from './HomeIncomeSource'
 import { calendarToday, formatExpenseAmount, type Currency } from './expenses/expenseApi'
 import { fundingLabel, type FundingReference } from './expenses/fundingApi'
+import { SkeletonBar, SkeletonSection } from './Skeleton'
 import './dashboard-summary.css'
 
 type Summary = {
@@ -261,7 +262,7 @@ export function DashboardSummary({ onAddExpense, onViewExpenses, onAddIncome, on
                   .filter(Boolean).join(' · ')}
               </p>
             )}
-            {loading && !snapshot && <p role="status">Loading spending summary…</p>}
+            {loading && !snapshot && <HomeHeroSkeleton />}
             {error && !snapshot && <p>Spending summary unavailable.</p>}
           </div>
           <div className="dash-summary-bar">
@@ -284,6 +285,7 @@ export function DashboardSummary({ onAddExpense, onViewExpenses, onAddIncome, on
         <QuickActionsCard onAddExpense={() => onAddExpense()} onAddIncome={onAddIncome} onCreateSavingsPlan={onCreateSavingsPlan} />
         {snapshot && <FundingOverview snapshot={snapshot} onCreateBudget={onCreateBudget} onOpenBudgets={onOpenBudgets}
           onAddIncome={onAddIncome} onOpenIncome={onOpenIncome} />}
+        {loading && !snapshot && <HomeCardsSkeleton />}
         <SpendingStreakCard streak={streak} loading={loading} confirming={confirming}
           onConfirmNoSpend={canConfirm && !loading ? confirmNoSpend : undefined}
           feedback={streakError ? <p className="auth-error" role="alert">{streakError}</p>
@@ -291,7 +293,12 @@ export function DashboardSummary({ onAddExpense, onViewExpenses, onAddIncome, on
         <ExpenseCategoryCard actions={categoryActions} status={categoryError ? <p className="text-muted" role="alert">
             {categoryError}{' '}
             <button className="auth-text-action" type="button" onClick={() => retryCategories(value => value + 1)}>Retry categories</button>
-          </p> : !categories ? <p className="text-muted" role="status">Loading expense categories…</p> : undefined} />
+          </p> : !categories ? (
+            <SkeletonSection label="Loading expense categories…" className="dash-skeleton-status">
+              <SkeletonBar width="55%" height=".8rem" />
+            </SkeletonSection>
+          ) : undefined} />
+        {loading && !snapshot && <HomeRecentSkeleton />}
         {snapshot && <>
           <section aria-labelledby="summary-recent">
             <div className="dash-section-heading">
@@ -322,6 +329,57 @@ export function DashboardSummary({ onAddExpense, onViewExpenses, onAddIncome, on
         </>}
       </div>
     </>
+  )
+}
+
+function HomeHeroSkeleton() {
+  return (
+    <SkeletonSection label="Loading spending summary…" className="dash-skeleton-hero">
+      <SkeletonBar hero width="68%" height="2.4rem" radius=".65rem" />
+      <SkeletonBar hero width="100%" height=".4rem" style={{ marginTop: '.7rem' }} />
+      <SkeletonBar hero width="72%" height=".8rem" style={{ marginTop: '.6rem' }} />
+      <div className="dash-skeleton-stats">
+        {[0, 1].map(key => (
+          <div key={key}>
+            <SkeletonBar hero width="45%" height=".65rem" />
+            <SkeletonBar hero width="60%" height="1rem" style={{ marginTop: '.4rem' }} />
+          </div>
+        ))}
+      </div>
+    </SkeletonSection>
+  )
+}
+
+function HomeCardsSkeleton() {
+  return (
+    <SkeletonSection label="Loading budget and recorded funds…" className="dash-skeleton-cards">
+      {[0, 1].map(key => (
+        <section className="dash-quick-card" key={key}>
+          <SkeletonBar width="42%" height="1rem" radius=".45rem" />
+          <SkeletonBar width="58%" height="1.8rem" radius=".55rem" style={{ marginTop: '.6rem' }} />
+          <SkeletonBar width="100%" height=".45rem" style={{ marginTop: '.7rem' }} />
+          <SkeletonBar width="70%" height=".75rem" style={{ marginTop: '.6rem' }} />
+        </section>
+      ))}
+    </SkeletonSection>
+  )
+}
+
+function HomeRecentSkeleton() {
+  return (
+    <SkeletonSection label="Loading recent expenses…" className="dash-skeleton-recent">
+      <SkeletonBar width="40%" height="1.1rem" radius=".45rem" />
+      {[0, 1, 2].map(key => (
+        <div className="dash-skeleton-row" key={key}>
+          <SkeletonBar width="2.4rem" height="2.4rem" radius="50%" />
+          <div>
+            <SkeletonBar width="9rem" height=".9rem" radius=".4rem" />
+            <SkeletonBar width="6rem" height=".7rem" style={{ marginTop: '.35rem' }} />
+          </div>
+          <SkeletonBar width="4.5rem" height=".9rem" radius=".4rem" />
+        </div>
+      ))}
+    </SkeletonSection>
   )
 }
 

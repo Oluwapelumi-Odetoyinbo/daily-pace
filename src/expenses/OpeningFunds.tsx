@@ -4,6 +4,7 @@ import { failureMessage } from '../auth/accountFlows'
 import { planDate, planMoney } from '../budgets/spendingPlanApi'
 import { currencies, decimalAmountFromInput, serializeExpense, type Currency } from './expenseApi'
 import { openingFundPath, openingFundsPath, parseFundingAmounts, readOpeningFunds, type FundingBalance } from './fundingApi'
+import { SkeletonBar, SkeletonSection } from '../Skeleton'
 
 type OpeningDraft = { clientSubmissionId: string; label: string; currency: Currency; amount: string; effectiveOn: string }
 
@@ -111,7 +112,21 @@ export function OpeningFunds({ active, currency, today, revision, onChange }: {
     {error && !editor && <p role="alert" className="auth-error">{error}</p>}
     {listError ? <p role="alert" className="auth-error">{listError}{' '}
       <button type="button" className="auth-text-action" onClick={() => setRetry(value => value + 1)}>Retry</button>
-    </p> : !list ? <p role="status">Loading opening funds…</p>
+    </p> : !list ? (
+      <SkeletonSection label="Loading opening funds…">
+        <ul className="expense-records">
+          {[0, 1, 2].map(key => (
+            <li key={key} className="skeleton-row-between" style={{ paddingBlock: '.9rem' }}>
+              <span>
+                <SkeletonBar width="8rem" height=".95rem" radius=".4rem" />
+                <SkeletonBar width="5.5rem" height=".7rem" style={{ marginTop: '.4rem' }} />
+              </span>
+              <SkeletonBar width="6.5rem" height=".95rem" radius=".4rem" />
+            </li>
+          ))}
+        </ul>
+      </SkeletonSection>
+    )
       : list.items.length === 0 && <p className="text-muted">No opening funds recorded.</p>}
     {list && list.items.length > 0 && <ul className="expense-records">
       {list.items.map(row => <li key={row.source.id}>
