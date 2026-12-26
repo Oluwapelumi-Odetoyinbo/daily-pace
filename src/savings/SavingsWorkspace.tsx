@@ -167,31 +167,27 @@ function SavingsChooser({ onChoose }: { onChoose: (kind: SavingsKind) => void })
       kind: 'target' as const,
       icon: Target,
       title: 'Target-Based Savings',
-      description: 'Save towards a specific financial goal.',
-      detail: 'Save towards a specific goal with a target amount and deadline.',
+      description: 'Save towards a goal with a target amount and deadline.',
     },
     {
       kind: 'general' as const,
       icon: Coins,
       title: 'General Savings',
-      description: 'Build a savings habit at your own pace.',
-      detail: 'Save at your own pace without a specific target.',
+      description: 'Build a habit at your own pace, with or without a target.',
     },
   ]
   return (
     <div className="savings-chooser">
       <h2 className="savings-screen-title">Choose Savings Type</h2>
       <p className="savings-lede">
-        Savings is optional and independent — you do not need income, a budget or an allowance first.
-        Daily Pace tracks what you record; it does not hold or move your money.
+        Optional and independent — Daily Pace tracks what you record; it doesn’t hold your money.
       </p>
       <div className="savings-chooser-grid">
-        {options.map(({ kind, icon: Icon, title, description, detail }) => (
+        {options.map(({ kind, icon: Icon, title, description }) => (
           <article className="savings-chooser-card" key={kind}>
             <span className="savings-chooser-icon"><Icon size={34} strokeWidth={1.7} aria-hidden="true" /></span>
             <h3>{title}</h3>
             <p>{description}</p>
-            <p className="savings-chooser-detail">{detail}</p>
             <button
               type="button" className="welcome-action welcome-action-primary savings-continue"
               onClick={() => onChoose(kind)}
