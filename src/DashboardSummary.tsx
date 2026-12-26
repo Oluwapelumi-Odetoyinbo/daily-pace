@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { ChevronRight } from 'lucide-react'
 import { CategoryIcon, type Category } from './CategoryPage'
 import { failureMessage } from './auth/accountFlows'
 import { accountRequest, ApiError } from './auth/session'
@@ -265,7 +266,12 @@ export function DashboardSummary({ onAddExpense, onViewExpenses, onAddIncome, on
           </div>
           <div className="dash-summary-bar">
             <HomeIncomeSource key={financeRevision} sourceId={sourceId} selected={selectedSource} summaryLoading={loading}
-              onSelect={id => { setSourceNotice(''); onSourceChange(id) }} />
+              onSelect={id => { setSourceNotice(''); onSourceChange(id) }}
+              action={
+                <button className="dash-summary-link" type="button" onClick={onViewExpenses}>
+                  <span>View expense history</span><ChevronRight size={17} aria-hidden="true" />
+                </button>
+              } />
             {sourceNotice && <p className="dash-summary-notice" role="status">{sourceNotice}</p>}
           </div>
         </div>
