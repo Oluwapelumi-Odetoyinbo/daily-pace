@@ -13,7 +13,6 @@
 }
 .savings-create, .savings-detail { width: min(100%, 46rem); margin-inline: auto; }
 .savings-lede { margin: 0; color: var(--pace-muted); line-height: 1.55; }
-.savings-meta { margin: 0; color: var(--pace-muted); font-size: .875rem; }
 .savings-loading { margin: 0; color: var(--pace-muted); }
 .savings-notice { margin: 0; }
 .savings-note {
@@ -29,7 +28,7 @@
   align-items: center;
   gap: .45rem;
   margin: 0;
-  font: 750 1.25rem/1.2 var(--font-display);
+  font: 750 1.15rem/1.2 var(--font-display);
   letter-spacing: -.03em;
 }
 
@@ -158,6 +157,15 @@
   box-shadow: 0 .45rem 1.3rem rgb(17 46 34 / 6%);
 }
 .savings-plan-card { position: relative; height: 100%; }
+.savings-detail { gap: .85rem; }
+.savings-detail .savings-detail-card,
+.savings-detail .savings-form-card { gap: .75rem; padding: 1.05rem; }
+.savings-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
 .savings-plan-card:hover { outline: 1px solid var(--pace-border); }
 .savings-plan-open {
   padding: 0;
@@ -217,7 +225,8 @@
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.savings-detail-figures dd { font-size: clamp(1rem, 3.5vw, 1.3rem); }
+.savings-plan-figures dd { white-space: nowrap; }
+.savings-detail-figures dd { font-size: clamp(.85rem, 3.9vw, 1.25rem); }
 .savings-progress { display: flex; align-items: center; gap: .7rem; }
 .savings-progress-track {
   flex: 1;
@@ -309,16 +318,13 @@
 .savings-facts {
   display: grid;
   margin: 0;
-  overflow: hidden;
-  border: 1px solid var(--dash-line);
-  border-radius: 1.15rem;
 }
 .savings-facts div {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 1rem;
-  padding: .85rem 1.05rem;
+  padding: .55rem 0;
 }
 .savings-facts div + div { border-top: 1px solid var(--dash-line); }
 .savings-facts dt { color: var(--pace-muted); font-size: .875rem; font-weight: 650; }
@@ -330,8 +336,8 @@
   font-variant-numeric: tabular-nums;
 }
 .savings-reminder-form {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: end;
   gap: .75rem 1rem;
 }
@@ -342,6 +348,8 @@
   font-weight: 650;
 }
 .savings-reminder-form input {
+  width: 100%;
+  min-width: 0;
   min-height: 2.85rem;
   padding-inline: .75rem;
   border: 1px solid var(--dash-line);
@@ -375,25 +383,42 @@
 }
 
 /* History */
+.savings-filter-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  min-height: 2.5rem;
+  padding-inline: .9rem;
+}
+.savings-filter-toggle svg { transition: transform .18s ease; }
+.savings-filter-toggle svg[data-open] { transform: rotate(180deg); }
 .savings-history-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: .75rem 1rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .75rem;
 }
 .savings-history-filters label {
   display: grid;
   gap: .35rem;
+  min-width: 0;
   font-size: .875rem;
   font-weight: 650;
 }
 .savings-history-filters input {
+  width: 100%;
+  min-width: 0;
   min-height: 2.75rem;
-  padding-inline: .75rem;
+  padding-inline: .65rem;
   border: 1px solid var(--dash-line);
   border-radius: var(--radius-control);
   background: var(--dash-paper);
   color: var(--pace-ink);
+}
+.savings-history-filter-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: .6rem 1.1rem;
 }
 .savings-history-list { margin: 0; padding: 0; list-style: none; }
 .savings-history-list li {
@@ -420,13 +445,13 @@
 .savings-calendar-nav button {
   display: grid;
   place-items: center;
-  width: 2.75rem;
-  height: 2.75rem;
+  width: 2.5rem;
+  height: 2.5rem;
   border-radius: 50%;
   background: var(--dash-soft);
   color: var(--pace-ink);
 }
-.savings-calendar-nav strong { min-width: 9rem; text-align: center; }
+.savings-calendar-nav strong { min-width: 8.25rem; text-align: center; }
 .savings-calendar-grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -441,28 +466,36 @@
 }
 .savings-calendar-day {
   display: grid;
-  align-content: start;
-  gap: .15rem;
-  min-height: 4.4rem;
-  padding: .4rem;
+  place-items: center;
+  align-content: center;
+  gap: .22rem;
+  min-height: 2.9rem;
+  padding: .3rem .1rem;
   border: 1px solid var(--dash-line);
   border-radius: .7rem;
   background: var(--dash-paper);
   font-size: .8rem;
 }
-.savings-calendar-day strong { font-size: .9rem; }
-.savings-calendar-day small {
-  font-size: .68rem;
-  font-weight: 750;
-  font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+.savings-calendar-day strong { font-size: .9rem; line-height: 1; }
+.savings-calendar-dot {
+  width: .45rem;
+  height: .45rem;
+  border-radius: 50%;
+  background: var(--pace-muted);
+  opacity: .45;
 }
-.savings-calendar-day em {
-  color: var(--pace-muted);
-  font-size: .68rem;
-  font-style: normal;
-  line-height: 1.25;
+.savings-calendar-dot[data-tone="saved"],
+.savings-calendar-dot[data-tone="completed"],
+.savings-calendar-dot[data-tone="exceeded"] { background: var(--pace-leaf); opacity: 1; }
+.savings-calendar-dot[data-tone="partial"] { background: light-dark(#d99a16, #e5b84d); opacity: 1; }
+.savings-calendar-dot[data-tone="missed"] { background: light-dark(#d4553a, #ef8a70); opacity: 1; }
+.savings-calendar-dot[data-tone="open"] {
+  background: transparent;
+  border: 1.5px solid var(--pace-leaf);
+  opacity: 1;
 }
+.savings-calendar-dot[data-tone="upcoming"] { opacity: .3; }
+.savings-calendar-dot[data-tone="neutral"] { opacity: .18; }
 .savings-calendar-day[data-today] { outline: 2px solid var(--pace-leaf); outline-offset: -2px; }
 .savings-calendar-day[data-tone="saved"],
 .savings-calendar-day[data-tone="completed"],
@@ -486,34 +519,27 @@
   font-weight: 650;
 }
 .savings-calendar-legend li { display: inline-flex; align-items: center; gap: .4rem; }
-.savings-calendar-legend span {
-  width: .85rem;
-  height: .85rem;
-  border: 1px solid var(--dash-line);
-  border-radius: .3rem;
-  background: var(--dash-paper);
-}
-.savings-calendar-legend span[data-tone="saved"],
-.savings-calendar-legend span[data-tone="completed"],
-.savings-calendar-legend span[data-tone="exceeded"] {
-  background: color-mix(in srgb, var(--pace-primary) 55%, var(--pace-surface));
-}
-.savings-calendar-legend span[data-tone="partial"] { background: light-dark(#f5d78e, #8a6a2a); }
-.savings-calendar-legend span[data-tone="missed"] { background: light-dark(#f0a08e, #8a4438); }
+.savings-calendar-legend .savings-calendar-dot { flex: none; }
 .savings-periods h4 { margin: 0 0 .4rem; font-size: .95rem; }
 .savings-periods ul { margin: 0; padding: 0; list-style: none; }
 .savings-periods li {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
   gap: .35rem 1rem;
-  padding-block: .65rem;
+  padding-block: .6rem;
 }
 .savings-periods li + li { border-top: 1px solid var(--dash-line); }
-.savings-periods strong { font-variant-numeric: tabular-nums; }
+.savings-period-outcome {
+  display: grid;
+  justify-items: end;
+  gap: .1rem;
+  text-align: end;
+}
+.savings-periods strong { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 @media (max-width: 30rem) {
   .savings-plan-figures { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
-  .savings-calendar-day { min-height: 3.6rem; padding: .3rem; }
+  .savings-calendar-grid { gap: .28rem; }
   .savings-calendar-nav strong { min-width: 7.5rem; }
 }

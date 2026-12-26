@@ -818,7 +818,7 @@ function SavingsPlanDetail({ planId, kind, today, startRecording, onPlanName }: 
               </span>
               <div>
                 <p className="savings-detail-meta">
-                  {savingsKindLabels[planKind]} · {frequencyLabel(plan.frequency)} · {statusLabel(plan)}
+                  {planKind === 'target' ? 'Target-based' : 'General'} · {frequencyLabel(plan.frequency)} · {statusLabel(plan)}
                 </p>
               </div>
             </div>
@@ -866,7 +866,7 @@ function SavingsPlanDetail({ planId, kind, today, startRecording, onPlanName }: 
               {recordedTotal !== undefined && (
                 <div>
                   <dt>Recorded contributions</dt>
-                  <dd>{planMoney(recordedTotal, plan.currency)} ({plan.contributionCount})</dd>
+                  <dd>{planMoney(recordedTotal, plan.currency)}</dd>
                 </div>
               )}
               <div><dt>Start date</dt><dd>{planDate(plan.startDate)}</dd></div>
@@ -1106,18 +1106,14 @@ function SavingsReminderEditor({ plan, onUpdated }: {
       </h2>
       <p className="savings-lede">
         {reminder.enabled
-          ? `${frequencyLabel(plan.frequency)} reminder scheduled for ${formatReminderTime(reminder.localTime)}`
-            + `${reminder.timezone ? ` (${reminder.timezone.replaceAll('_', ' ')})` : ''}`
-            + ' — delivery coming in the notification update.'
-          : 'Reminders are not currently enabled for this plan. Delivery arrives in the notification update.'}
+          ? `${frequencyLabel(plan.frequency)} · ${formatReminderTime(reminder.localTime)}`
+          : 'Not enabled for this plan.'}
+        {' '}Notifications coming soon.
       </p>
       {!reminder.allowedByPreferences && (
         <p className="savings-note">
-          Your notification preferences currently do not allow reminder delivery.
+          Turned off in your notification preferences.
         </p>
-      )}
-      {reminder.state && (
-        <p className="savings-meta">Status: {humaniseSavingsValue(reminder.state)}</p>
       )}
       {error && <p className="auth-error savings-notice" role="alert">{error}</p>}
       <form className="savings-reminder-form" onSubmit={onSubmit}>
@@ -1146,6 +1142,7 @@ function SavingsHistory({ plan }: { plan: SavingsPlan }) {
   const [applied, setApplied] = useState<{ from: string; to: string }>({ from: '', to: '' })
   const [filterError, setFilterError] = useState('')
   const [revision, setRevision] = useState(0)
+  const [filtersOpen, setFiltersOpen] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -1198,33 +1195,56 @@ function SavingsHistory({ plan }: { plan: SavingsPlan }) {
   }
 
   const filtered = Boolean(applied.from || applied.to)
+  // Filters only make sense once something exists to filter. An active
+  // filter keeps them reachable even when the range matches nothing.
+  const hasContributions = Number(plan.contributionCount) > 0 || totalCount > 0
+    || (items?.length ?? 0) > 0 || filtered
+
+  useEffect(() => {
+    if (filtered) setFiltersOpen(true)
+  }, [filtered])
 
   return (
     <section className="savings-form-card" aria-labelledby="savings-history-title">
-      <h2 className="savings-card-title" id="savings-history-title">History</h2>
+      <div className="savings-section-heading">
+        <h2 className="savings-card-title" id="savings-history-title">History</h2>
+        {hasContributions && (
+          <button
+            type="button" className="savings-secondary-button savings-filter-toggle"
+            aria-expanded={filtersOpen} aria-controls="savings-history-filters"
+            onClick={() => setFiltersOpen(open => !open)}
+          >
+            Filter <ChevronDown size={16} aria-hidden="true" data-open={filtersOpen || undefined} />
+          </button>
+        )}
+      </div>
       {!isZeroMoney(plan.initialSavedAmount) && (
         <p className="savings-note">
           Amount already saved at start: {planMoney(plan.initialSavedAmount, plan.currency)}.
           This is shown separately and is not a recorded contribution.
         </p>
       )}
-      <form className="savings-history-filters" onSubmit={applyFilters}>
-        <label>From
-          <input type="date" value={from} onChange={event => setFrom(event.currentTarget.value)} />
-        </label>
-        <label>To
-          <input type="date" value={to} onChange={event => setTo(event.currentTarget.value)} />
-        </label>
-        <button type="submit" className="savings-secondary-button">Filter</button>
-        {filtered && (
-          <button
-            type="button" className="auth-text-action"
-            onClick={() => { setFrom(''); setTo(''); setApplied({ from: '', to: '' }) }}
-          >
-            Clear filters
-          </button>
-        )}
-      </form>
+      {hasContributions && filtersOpen && (
+        <form className="savings-history-filters" id="savings-history-filters" onSubmit={applyFilters}>
+          <label>From
+            <input type="date" value={from} onChange={event => setFrom(event.currentTarget.value)} />
+          </label>
+          <label>To
+            <input type="date" value={to} onChange={event => setTo(event.currentTarget.value)} />
+          </label>
+          <div className="savings-history-filter-actions">
+            <button type="submit" className="savings-secondary-button">Apply</button>
+            {filtered && (
+              <button
+                type="button" className="auth-text-action"
+                onClick={() => { setFrom(''); setTo(''); setApplied({ from: '', to: '' }) }}
+              >
+                Clear filters
+              </button>
+            )}
+          </div>
+        </form>
+      )}
       {filterError && <p className="auth-error" role="alert">{filterError}</p>}
       {error && (
         <p className="auth-error savings-notice" role="alert">{error}{' '}
@@ -1268,17 +1288,22 @@ function SavingsHistory({ plan }: { plan: SavingsPlan }) {
   )
 }
 
-type CalendarTone = 'saved' | 'partial' | 'missed' | 'completed' | 'exceeded' | 'neutral' | 'open' | 'unknown'
+type CalendarTone =
+  | 'saved' | 'partial' | 'missed' | 'completed' | 'exceeded'
+  | 'neutral' | 'open' | 'upcoming' | 'unknown'
 
 function calendarTone(state: string): CalendarTone {
   const normalized = state.toLowerCase().replace(/[^a-z]/g, '')
+  // Exact quiet states first: 'nocontribution' contains 'contribut' and
+  // must not be read as a saved day.
+  if (['flexible', 'neutral', 'none', 'nosaving', 'nocontribution'].includes(normalized)) return 'neutral'
+  if (['upcoming', 'future'].includes(normalized)) return 'upcoming'
+  if (['open', 'pending', 'current', 'stillopen'].includes(normalized)) return 'open'
   if (normalized.includes('miss')) return 'missed'
   if (normalized.includes('partial')) return 'partial'
   if (normalized.includes('exceed')) return 'exceeded'
   if (normalized.includes('complet')) return 'completed'
   if (normalized.includes('saved') || normalized.includes('contribut')) return 'saved'
-  if (['flexible', 'neutral', 'none', 'nosaving', 'nocontribution'].includes(normalized)) return 'neutral'
-  if (['open', 'upcoming', 'future', 'pending', 'current'].includes(normalized)) return 'open'
   return 'unknown'
 }
 
@@ -1288,10 +1313,15 @@ const toneLabels: Record<CalendarTone, string> = {
   missed: 'Missed',
   completed: 'Completed',
   exceeded: 'Exceeded',
-  neutral: 'No contribution',
+  neutral: 'Neutral',
   open: 'Still open',
+  upcoming: 'Upcoming',
   unknown: 'Other',
 }
+
+const toneOrder: CalendarTone[] = [
+  'saved', 'completed', 'exceeded', 'partial', 'missed', 'open', 'upcoming', 'neutral', 'unknown',
+]
 
 function monthBounds(month: string): { from: string; to: string; days: number } {
   const [year, monthNumber] = month.split('-').map(Number)
@@ -1385,17 +1415,15 @@ function SavingsCalendarView({ plan, today }: { plan: SavingsPlan; today: string
               const countLabel = day && Number(day.contributionCount) > 0
                 ? `, ${day.contributionCount} ${Number(day.contributionCount) === 1 ? 'contribution' : 'contributions'}`
                 : ''
+              const cellLabel = `${planDate(date)}: ${stateLabel}${savedLabel}${countLabel}`
               return (
                 <span
                   key={date} role="gridcell" className="savings-calendar-day" data-tone={tone}
                   data-today={date === (calendar.localDate || today) || undefined}
-                  aria-label={`${planDate(date)}: ${stateLabel}${savedLabel}${countLabel}`}
+                  aria-label={cellLabel} title={cellLabel}
                 >
                   <strong>{index + 1}</strong>
-                  {day && !isZeroMoney(day.saved) && (
-                    <small>{planMoney(day.saved, plan.currency)}</small>
-                  )}
-                  {day && <em>{stateLabel}</em>}
+                  <span className="savings-calendar-dot" data-tone={tone} aria-hidden="true" />
                 </span>
               )
             })}
@@ -1403,8 +1431,11 @@ function SavingsCalendarView({ plan, today }: { plan: SavingsPlan; today: string
 
           {tonesPresent.length > 0 && (
             <ul className="savings-calendar-legend" aria-label="Calendar legend">
-              {tonesPresent.map(tone => (
-                <li key={tone}><span data-tone={tone} aria-hidden="true" />{toneLabels[tone]}</li>
+              {toneOrder.filter(tone => tonesPresent.includes(tone)).map(tone => (
+                <li key={tone}>
+                  <span className="savings-calendar-dot" data-tone={tone} aria-hidden="true" />
+                  {toneLabels[tone]}
+                </li>
               ))}
             </ul>
           )}
@@ -1419,17 +1450,15 @@ function SavingsCalendarView({ plan, today }: { plan: SavingsPlan; today: string
                       {planDate(period.start)}
                       {period.end !== period.start && <> – {planDate(period.end)}</>}
                     </span>
-                    <span>{humaniseSavingsValue(period.outcome)}</span>
-                    <strong>{planMoney(period.saved, plan.currency)}</strong>
+                    <span className="savings-period-outcome">
+                      <span>{humaniseSavingsValue(period.outcome)}</span>
+                      <strong>{planMoney(period.saved, plan.currency)}</strong>
+                    </span>
                   </li>
                 ))}
               </ul>
             </div>
           )}
-          <p className="savings-meta">
-            Day states and period outcomes come from Daily Pace records for this plan
-            {calendar.timezone ? ` (${calendar.timezone.replaceAll('_', ' ')})` : ''}.
-          </p>
         </>
       )}
     </section>
