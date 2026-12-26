@@ -15,6 +15,7 @@ import { DashboardSummary } from './DashboardSummary'
 import { BudgetWorkspace } from './budgets/BudgetWorkspace'
 import { DashboardMenu, type MenuSection } from './DashboardMenu'
 import { ExpenseCategoryCard, QuickActionsCard, SpendingStreakCard } from './DashboardQuickCards'
+import { SavingsWorkspace } from './savings/SavingsWorkspace'
 
 const categories = { Food: Utensils, Transport: Car, Gifts: Gift, Health: Heart, Groceries: ShoppingCart, 'Airtime & Data': Wifi, Other: CreditCard }
 type Category = keyof typeof categories
@@ -70,11 +71,12 @@ const mobileTabs = [
 type Section = typeof sections[number]['label'] | Exclude<MenuSection, 'Preferences' | 'Notifications' | 'Security'>
 const dashboardViews: Section[] = [
   'Home', 'Expenses', 'Income', 'Transactions', 'Budgets', 'Allowance', 'Profile', 'Insights',
-  'Reminders', 'Savings goals', 'Pace Score', 'Categories',
+  'Reminders', 'Savings', 'Pace Score', 'Categories',
 ]
 const profilePanels: ProfileSection[] = ['Account', 'Preferences', 'Notifications', 'Security']
 
 function parseDashboardView(value: string | null): Section {
+  if (value === 'Savings goals') return 'Savings'
   return value && dashboardViews.includes(value as Section) ? value as Section : 'Home'
 }
 
@@ -123,6 +125,7 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
   const [homeSourceId, setHomeSourceId] = useState('')
   const [financeRevision, setFinanceRevision] = useState(0)
   const [liveIncomeRequest, setLiveIncomeRequest] = useState<{ categoryId?: string }>()
+  const [savingsEntryRequest, setSavingsEntryRequest] = useState(0)
   const [theme, setTheme] = useState<'light' | 'dark'>(() => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [selectedCategory, setSelectedCategory] = useState<Category>()
@@ -201,6 +204,11 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
 
   function selectSection(next: Section) {
     goDashboard(next)
+  }
+
+  function openSavings() {
+    setSavingsEntryRequest(value => value + 1)
+    selectSection('Savings')
   }
 
   function signOut(everywhere = false) {
@@ -334,12 +342,13 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
   const addMenu = <DashboardMenu add onSelect={next => {
     if (next === 'Expenses') openDialog('expense')
     else if (next === 'Income') requestLiveIncome()
-    else if (next === 'Reminders') selectSection(next)
+    else if (next === 'Savings') openSavings()
   }} />
 
   return (
     <div className="pace-dashboard" data-home={section === 'Home' || undefined}
-      data-secondary-screen={Boolean(profile && section !== 'Home') || undefined}>
+      data-secondary-screen={Boolean(profile && section !== 'Home') || undefined}
+      data-savings-screen={section === 'Savings' || undefined}>
       <nav className="dash-nav" data-desktop-only={Boolean(profile) || undefined} aria-label="Dashboard">
         {sections.map(({ label, icon: Icon }, index) => (
           <Fragment key={label}>
@@ -351,7 +360,7 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
           </Fragment>
         ))}
       </nav>
-      {profile && <nav className="dash-nav dash-mobile-nav" aria-label="Dashboard">
+      {profile && section !== 'Savings' && <nav className="dash-nav dash-mobile-nav" aria-label="Dashboard">
         {mobileTabs.map(({ label, icon: Icon }) => (
           <button key={label} type="button" aria-current={section === label ? 'page' : undefined} onClick={() => selectSection(label)}>
             <Icon size={20} aria-hidden="true" /><span>{label}</span>
@@ -363,11 +372,12 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
       </nav>}
       <main className="dash-main" tabIndex={-1} ref={main}>
         <DashboardMenu title={heading} homeHeader={section === 'Home'}
-          onBack={profile && section !== 'Home' ? backFromScreen : undefined}
+          onBack={section === 'Savings' || (profile && section !== 'Home') ? backFromScreen : undefined}
           backLabel={`Back to ${backDestination === 'Profile' ? 'My Profile' : backDestination}`}
           active={section === 'Profile' && profileSection !== 'Account' ? profileSection : section} onSelect={next => {
           if (next === 'Categories' && profile) navigate('/categories')
           else if (next === 'Profile' || next === 'Preferences' || next === 'Notifications' || next === 'Security') openAccount(next === 'Profile' ? 'Account' : next)
+          else if (next === 'Savings') openSavings()
           else if (next === 'Allowance') editAllowance(section === 'Budgets' ? 'Budgets' : 'Home')
           else selectSection(next)
         }} />
@@ -378,7 +388,7 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
           onOpenIncome={() => selectSection('Income')}
           onCreateBudget={() => selectSection('Budgets')}
           onOpenBudgets={() => selectSection('Budgets')}
-          onCreateReminder={() => selectSection('Reminders')}
+          onCreateSavingsPlan={openSavings}
           sourceId={homeSourceId} onSourceChange={setHomeSourceId} />}
         {section === 'Home' && !profile && (
           <>
@@ -413,7 +423,7 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
               <div><dt>Pace Score</dt><dd>{paceScore}/100</dd></div>
             </dl>
             <QuickActionsCard onAddExpense={() => openDialog('expense')} onAddIncome={requestLiveIncome}
-              onCreateReminder={() => selectSection('Reminders')} />
+              onCreateSavingsPlan={openSavings} />
             <SpendingStreakCard sample />
             <ExpenseCategoryCard actions={{
               Food: () => openDialog('expense', 'Food'),
@@ -464,7 +474,11 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
           <button className="auth-text-action" type="button" onClick={() => navigate('/login')}>Log in</button>
         </section>}
         {section === 'Reminders' && <section className="dash-expenses"><p className="text-muted">Creating reminders is coming soon.</p></section>}
-        {section === 'Savings goals' && <section className="dash-expenses"><p className="text-muted">Savings goals are coming soon.</p></section>}
+        {profile && <SavingsWorkspace visible={section === 'Savings'} entryRequest={savingsEntryRequest} />}
+        {section === 'Savings' && !profile && <section className="dash-expenses">
+          <p className="text-muted">Sign in to create and track savings plans.</p>
+          <button className="auth-text-action" type="button" onClick={() => navigate('/login')}>Log in</button>
+        </section>}
         {section === 'Pace Score' && <section className="dash-expenses"><p className="text-muted">Pace Score is coming soon.</p></section>}
         {section === 'Categories' && <section className="dash-expenses">
           <p className="text-muted">Sign in to manage your financial categories.</p>
@@ -579,7 +593,7 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
             }}
           />
         )}
-        {!profile && section !== 'Home' && section !== 'Profile' && <p className="dash-demo">Demo dashboard · Sample data for this visit</p>}
+        {!profile && section !== 'Home' && section !== 'Profile' && section !== 'Savings' && <p className="dash-demo">Demo dashboard · Sample data for this visit</p>}
       </main>
       <dialog ref={modal} className="dash-dialog" aria-labelledby="dash-dialog-title" onClose={() => setDialog(null)}>
         <div className="dash-section-heading">

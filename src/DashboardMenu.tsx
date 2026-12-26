@@ -1,4 +1,4 @@
-import { Bell, ChartColumn, ChevronLeft, ChevronRight, CreditCard, Gauge, Landmark, Menu, Plus, ShieldCheck, SlidersHorizontal, Tags, Target, UserRound, Wallet, X } from 'lucide-react'
+import { Bell, ChartColumn, ChevronLeft, ChevronRight, CreditCard, Gauge, Landmark, Menu, PiggyBank, Plus, ShieldCheck, SlidersHorizontal, Tags, UserRound, Wallet, X } from 'lucide-react'
 import { useEffect, useId, useRef } from 'react'
 
 const groups = [
@@ -12,7 +12,7 @@ const groups = [
     { label: 'Budgets', section: 'Budgets', icon: Landmark },
     { label: 'Daily allowance', section: 'Allowance', icon: Wallet },
     { label: 'Reminders', section: 'Reminders', icon: Bell },
-    { label: 'Savings goals', section: 'Savings goals', icon: Target },
+    { label: 'Savings', section: 'Savings', icon: PiggyBank },
   ] },
   { label: 'Insights', items: [
     { label: 'Analytics', section: 'Insights', icon: ChartColumn },
@@ -31,7 +31,7 @@ export type MenuSection = typeof groups[number]['items'][number]['section']
 const addItems = [
   { label: 'Add expense', section: 'Expenses', icon: CreditCard },
   { label: 'Add income', section: 'Income', icon: Wallet },
-  { label: 'Reminders', section: 'Reminders', icon: Bell },
+  { label: 'Create savings plan', section: 'Savings', icon: PiggyBank },
 ] as const
 
 export function DashboardMenu({ active, onSelect, add = false, title, homeHeader = false, onBack, backLabel = 'Back to Home' }: {

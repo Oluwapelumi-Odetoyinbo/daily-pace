@@ -523,3 +523,9 @@ html:has(.dash-menu-drawer[open]) { overflow: hidden; }
 .device-copy small{color:var(--pace-muted);font-size:.875rem}
 .device-badge{flex:none;padding:.2rem .5rem;border-radius:999px;background:color-mix(in srgb,var(--pace-primary) 32%,var(--pace-surface));color:var(--pace-leaf);font-size:.75rem;font-weight:700}
 
+
+/* Savings is a secondary screen: back navigation, no mobile bottom bar. */
+@media (width < 64rem) {
+  .pace-dashboard[data-savings-screen] .dash-main { padding-bottom: 1.5rem; }
+  .pace-dashboard[data-savings-screen] .dash-nav { display: none; }
+}

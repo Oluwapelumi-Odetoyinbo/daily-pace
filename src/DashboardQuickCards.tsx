@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowUpRight, Bell, Car, ChevronRight, Coffee, Gift, Heart, ShoppingCart } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Car, ChevronRight, Coffee, Gift, Heart, PiggyBank, ShoppingCart } from 'lucide-react'
 import './dashboard-quick-cards.css'
 
 const shortcuts = [
@@ -11,27 +11,26 @@ const shortcuts = [
 
 export type ShortcutLabel = typeof shortcuts[number]['label']
 
-export function QuickActionsCard({ onAddExpense, onAddIncome, onCreateReminder }: {
+export function QuickActionsCard({ onAddExpense, onAddIncome, onCreateSavingsPlan }: {
   onAddExpense: () => void
   onAddIncome: () => void
-  onCreateReminder: () => void
+  onCreateSavingsPlan: () => void
 }) {
   const actions = [
     { title: 'Add expense', icon: ArrowUpRight, run: onAddExpense },
     { title: 'Add income', icon: ArrowDownLeft, run: onAddIncome },
-    { title: 'Create reminder', icon: Bell, run: onCreateReminder, comingSoon: true },
+    { title: 'Create savings plan', icon: PiggyBank, run: onCreateSavingsPlan },
   ]
 
   return (
     <section className="dash-quick-card" aria-labelledby="quick-actions-title">
       <h2 id="quick-actions-title">What would you like to add?</h2>
       <div className="dash-action-list">
-        {actions.map(({ title, icon: Icon, run, comingSoon }) => (
+        {actions.map(({ title, icon: Icon, run }) => (
           <button key={title} className="dash-action-row" type="button" onClick={run}>
             <span className="dash-action-icon"><Icon size={19} aria-hidden="true" /></span>
             <span className="dash-action-label">
               <strong>{title}</strong>
-              {comingSoon && <small>Coming soon</small>}
             </span>
             <ChevronRight size={17} className="dash-action-arrow" aria-hidden="true" />
           </button>

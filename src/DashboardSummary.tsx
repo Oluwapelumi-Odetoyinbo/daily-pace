@@ -63,14 +63,14 @@ const quickCategories = [
   { label: 'Groceries', names: ['groceries'] },
 ] as const
 
-export function DashboardSummary({ onAddExpense, onViewExpenses, onAddIncome, onOpenIncome, onCreateBudget, onOpenBudgets, onCreateReminder, sourceId, onSourceChange, financeRevision }: {
+export function DashboardSummary({ onAddExpense, onViewExpenses, onAddIncome, onOpenIncome, onCreateBudget, onOpenBudgets, onCreateSavingsPlan, sourceId, onSourceChange, financeRevision }: {
   onAddExpense: (categoryId?: string) => void
   onViewExpenses: () => void
   onAddIncome: () => void
   onOpenIncome: () => void
   onCreateBudget: () => void
   onOpenBudgets: () => void
-  onCreateReminder: () => void
+  onCreateSavingsPlan: () => void
   sourceId: string
   onSourceChange: (id: string) => void
   financeRevision: number
@@ -255,7 +255,7 @@ export function DashboardSummary({ onAddExpense, onViewExpenses, onAddIncome, on
           {snapshot ? 'Couldn’t refresh spending. Showing the last loaded summary.' : error}{' '}
           <button className="auth-text-action" type="button" disabled={loading} onClick={() => setRevision(value => value + 1)}>Retry</button>
         </p>}
-        <QuickActionsCard onAddExpense={() => onAddExpense()} onAddIncome={onAddIncome} onCreateReminder={onCreateReminder} />
+        <QuickActionsCard onAddExpense={() => onAddExpense()} onAddIncome={onAddIncome} onCreateSavingsPlan={onCreateSavingsPlan} />
         {snapshot && <FundingOverview snapshot={snapshot} onCreateBudget={onCreateBudget} onOpenBudgets={onOpenBudgets}
           onAddIncome={onAddIncome} onOpenIncome={onOpenIncome} />}
         <SpendingStreakCard streak={streak} loading={loading} confirming={confirming}
