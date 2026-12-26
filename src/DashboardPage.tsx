@@ -15,7 +15,7 @@ import { DashboardSummary } from './DashboardSummary'
 import { BudgetWorkspace } from './budgets/BudgetWorkspace'
 import { DashboardMenu, type MenuSection } from './DashboardMenu'
 import { ExpenseCategoryCard, QuickActionsCard, SpendingStreakCard } from './DashboardQuickCards'
-import { SavingsWorkspace } from './savings/SavingsWorkspace'
+import { SavingsWorkspace, type SavingsHeader } from './savings/SavingsWorkspace'
 
 const categories = { Food: Utensils, Transport: Car, Gifts: Gift, Health: Heart, Groceries: ShoppingCart, 'Airtime & Data': Wifi, Other: CreditCard }
 type Category = keyof typeof categories
@@ -126,6 +126,7 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
   const [financeRevision, setFinanceRevision] = useState(0)
   const [liveIncomeRequest, setLiveIncomeRequest] = useState<{ categoryId?: string }>()
   const [savingsEntryRequest, setSavingsEntryRequest] = useState(0)
+  const [savingsHeader, setSavingsHeader] = useState<SavingsHeader | null>(null)
   const [theme, setTheme] = useState<'light' | 'dark'>(() => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [selectedCategory, setSelectedCategory] = useState<Category>()
@@ -335,7 +336,11 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
   const backDestination = section === 'Profile' ? profileSection === 'Account' ? profileReturnRef.current : settingsReturnRef.current
     : section === 'Allowance' ? allowanceFrom : 'Home'
   const homeName = profile ? profile.nickname?.trim() || profile.displayName : displayName
-  const heading = section === 'Home' ? `${greeting}, ${homeName}.`
+  // Signed-in Savings screens drive the shell header themselves (title +
+  // one-step-up back); demo/no-profile Savings keeps the default header.
+  const savingsShellHeader = section === 'Savings' && profile ? savingsHeader : null
+  const heading = savingsShellHeader ? savingsShellHeader.title
+    : section === 'Home' ? `${greeting}, ${homeName}.`
     : section === 'Profile' ? profile ? accountTitle : 'Profile'
       : section === 'Allowance' ? 'Daily allowance'
         : section === 'Categories' ? 'Financial categories' : section === 'Insights' ? 'Analytics' : section
@@ -372,8 +377,11 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
       </nav>}
       <main className="dash-main" tabIndex={-1} ref={main}>
         <DashboardMenu title={heading} homeHeader={section === 'Home'}
-          onBack={section === 'Savings' || (profile && section !== 'Home') ? backFromScreen : undefined}
-          backLabel={`Back to ${backDestination === 'Profile' ? 'My Profile' : backDestination}`}
+          onBack={savingsShellHeader?.onBack
+            ?? (section === 'Savings' || (profile && section !== 'Home') ? backFromScreen : undefined)}
+          backLabel={savingsShellHeader
+            ? savingsShellHeader.backLabel
+            : `Back to ${backDestination === 'Profile' ? 'My Profile' : backDestination}`}
           active={section === 'Profile' && profileSection !== 'Account' ? profileSection : section} onSelect={next => {
           if (next === 'Categories' && profile) navigate('/categories')
           else if (next === 'Profile' || next === 'Preferences' || next === 'Notifications' || next === 'Security') openAccount(next === 'Profile' ? 'Account' : next)
@@ -474,7 +482,7 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
           <button className="auth-text-action" type="button" onClick={() => navigate('/login')}>Log in</button>
         </section>}
         {section === 'Reminders' && <section className="dash-expenses"><p className="text-muted">Creating reminders is coming soon.</p></section>}
-        {profile && <SavingsWorkspace visible={section === 'Savings'} entryRequest={savingsEntryRequest} />}
+        {profile && <SavingsWorkspace visible={section === 'Savings'} entryRequest={savingsEntryRequest} onHeaderChange={setSavingsHeader} />}
         {section === 'Savings' && !profile && <section className="dash-expenses">
           <p className="text-muted">Sign in to create and track savings plans.</p>
           <button className="auth-text-action" type="button" onClick={() => navigate('/login')}>Log in</button>

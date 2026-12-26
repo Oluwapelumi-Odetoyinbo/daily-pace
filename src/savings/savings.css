@@ -12,11 +12,6 @@
   align-content: start;
 }
 .savings-create, .savings-detail { width: min(100%, 46rem); margin-inline: auto; }
-.savings-screen-title {
-  margin: 0;
-  font: 800 clamp(1.5rem, 4vw, 2rem)/1.1 var(--font-display);
-  letter-spacing: -.035em;
-}
 .savings-lede { margin: 0; color: var(--pace-muted); line-height: 1.55; }
 .savings-meta { margin: 0; color: var(--pace-muted); font-size: .875rem; }
 .savings-loading { margin: 0; color: var(--pace-muted); }
@@ -28,15 +23,6 @@
   background: var(--dash-soft);
   color: var(--pace-ink);
   line-height: 1.5;
-}
-.savings-back {
-  display: inline-flex;
-  align-items: center;
-  gap: .3rem;
-  justify-self: start;
-  min-height: 2.75rem;
-  color: var(--pace-leaf);
-  font-weight: 700;
 }
 .savings-card-title {
   display: flex;
@@ -57,45 +43,48 @@
 }
 .savings-chooser-card {
   display: grid;
-  justify-items: center;
-  gap: .55rem;
-  padding: clamp(1.25rem, 4vw, 2rem);
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  padding: 1.1rem 1.15rem;
+  border: 0;
   border-radius: var(--radius-card);
   background: var(--pace-surface);
   box-shadow: 0 .45rem 1.3rem rgb(17 46 34 / 6%);
-  text-align: center;
+  color: var(--pace-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
 }
+.savings-chooser-card:hover { outline: 1px solid var(--pace-border); }
+.savings-chooser-card:focus-visible {
+  outline: 2px solid var(--pace-leaf);
+  outline-offset: 2px;
+}
+.savings-chooser-card > svg { color: var(--pace-muted); }
 .savings-chooser-icon {
   display: grid;
   place-items: center;
-  width: 4.5rem;
-  height: 4.5rem;
+  width: 3.25rem;
+  height: 3.25rem;
   border-radius: 50%;
   background: color-mix(in srgb, var(--pace-primary) 30%, var(--pace-surface));
   color: var(--pace-leaf);
 }
-.savings-chooser-card h3 {
-  margin: 0;
-  font: 750 1.35rem/1.2 var(--font-display);
+.savings-chooser-text { display: grid; gap: .2rem; min-width: 0; }
+.savings-chooser-text strong {
+  font: 750 1.2rem/1.2 var(--font-display);
   letter-spacing: -.03em;
 }
-.savings-chooser-card p { margin: 0; color: var(--pace-muted); line-height: 1.5; }
-.savings-continue {
-  width: 100%;
-  min-height: 3rem;
-  margin-top: .5rem;
-  justify-content: center;
-}
+.savings-chooser-text span { color: var(--pace-muted); line-height: 1.45; }
 
 /* Category dashboard */
-.savings-category-heading {
+.savings-category-actions {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: .75rem 1rem;
+  justify-content: flex-end;
 }
-.savings-category-heading .welcome-action { min-height: 2.85rem; padding-inline: 1.15rem; }
+.savings-category-actions .welcome-action { min-height: 2.85rem; padding-inline: 1.15rem; }
 .savings-total-card {
   display: grid;
   gap: .45rem;
@@ -168,7 +157,29 @@
   background: var(--pace-surface);
   box-shadow: 0 .45rem 1.3rem rgb(17 46 34 / 6%);
 }
-.savings-plan-card { height: 100%; }
+.savings-plan-card { position: relative; height: 100%; }
+.savings-plan-card:hover { outline: 1px solid var(--pace-border); }
+.savings-plan-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.savings-plan-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-card);
+}
+.savings-plan-open:focus-visible { outline: none; }
+.savings-plan-open:focus-visible::after {
+  outline: 2px solid var(--pace-leaf);
+  outline-offset: 2px;
+}
 .savings-plan-card-top {
   display: flex;
   align-items: center;
@@ -185,13 +196,14 @@
   background: color-mix(in srgb, var(--pace-primary) 42%, var(--pace-surface));
   color: #163728;
 }
-.savings-plan-card-top h3, .savings-detail-title {
+.savings-plan-card-top h2 {
   margin: 0;
   font: 750 1.2rem/1.2 var(--font-display);
   letter-spacing: -.03em;
   overflow-wrap: anywhere;
 }
 .savings-plan-card-top p { margin: .15rem 0 0; color: var(--pace-muted); font-size: .875rem; }
+.savings-detail-meta { margin: 0; color: var(--pace-muted); font-weight: 650; }
 .savings-plan-figures {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -222,6 +234,8 @@
 }
 .savings-progress-label { font-weight: 800; font-variant-numeric: tabular-nums; }
 .savings-plan-card-actions {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -335,7 +349,30 @@
   background: var(--dash-paper);
   color: var(--pace-ink);
 }
-.savings-reminder-form .welcome-action { min-height: 2.85rem; padding-inline: 1.15rem; }
+.savings-reminder-form .savings-secondary-button { min-height: 2.85rem; }
+
+.savings-more-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  min-height: 3rem;
+  padding: .65rem .9rem;
+  border: 1px solid var(--dash-line);
+  border-radius: var(--radius-control);
+  background: var(--dash-paper);
+  color: var(--pace-ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.savings-more-toggle svg { transition: transform .18s ease; }
+.savings-more-toggle svg[data-open] { transform: rotate(180deg); }
+.savings-more-toggle:focus-visible {
+  outline: 2px solid var(--pace-leaf);
+  outline-offset: 2px;
+}
 
 /* History */
 .savings-history-filters {

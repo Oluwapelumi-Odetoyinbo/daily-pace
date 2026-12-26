@@ -1,6 +1,6 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react'
 import {
-  ArrowLeft, Bell, CalendarDays, ChevronLeft, ChevronRight, Coins, PiggyBank, Plus, Target,
+  Bell, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Coins, PiggyBank, Plus, Target,
 } from 'lucide-react'
 import { ApiError } from '../auth/session'
 import { failureMessage } from '../auth/accountFlows'
@@ -52,12 +52,16 @@ function FieldError({ errors, name }: { errors: Record<string, string[]>; name: 
     : null
 }
 
-function BackButton({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button type="button" className="savings-back" onClick={onClick}>
-      <ArrowLeft size={18} aria-hidden="true" />{label}
-    </button>
-  )
+/**
+ * Header state Savings reports to the dashboard shell, so the shell header
+ * (back arrow + title + menu) is the only navigation chrome on every
+ * Savings screen. `onBack: null` means the shell's default back behaviour
+ * (to Home) applies, which is correct on the chooser.
+ */
+export type SavingsHeader = {
+  title: string
+  backLabel: string
+  onBack: (() => void) | null
 }
 
 function ProgressBar({ plan }: { plan: SavingsPlan }) {
@@ -78,8 +82,13 @@ function ProgressBar({ plan }: { plan: SavingsPlan }) {
   )
 }
 
-export function SavingsWorkspace({ visible, entryRequest }: { visible: boolean; entryRequest: number }) {
+export function SavingsWorkspace({ visible, entryRequest, onHeaderChange }: {
+  visible: boolean
+  entryRequest: number
+  onHeaderChange?: (header: SavingsHeader) => void
+}) {
   const [screen, setScreen] = useState<Screen>({ name: 'chooser' })
+  const [detailPlanName, setDetailPlanName] = useState('')
   const [preferences, setPreferences] = useState<RegionalPreferences>()
   const [preferencesError, setPreferencesError] = useState('')
   const [preferencesRevision, setPreferencesRevision] = useState(0)
@@ -95,6 +104,34 @@ export function SavingsWorkspace({ visible, entryRequest }: { visible: boolean; 
       setScreen({ name: 'chooser' })
     }
   }, [entryRequest])
+
+  // Report the shell header for the current screen. The back handler is
+  // rebuilt whenever the screen changes, so it never points at a stale
+  // destination; the chooser leaves back to the shell (Home).
+  useEffect(() => {
+    if (!onHeaderChange) return
+    if (screen.name === 'chooser') {
+      onHeaderChange({ title: 'Choose Savings Type', backLabel: 'Back to Home', onBack: null })
+    } else if (screen.name === 'category') {
+      onHeaderChange({
+        title: savingsKindLabels[screen.kind],
+        backLabel: 'Back to Choose Savings Type',
+        onBack: () => setScreen({ name: 'chooser' }),
+      })
+    } else if (screen.name === 'create') {
+      onHeaderChange({
+        title: 'Create Savings Plan',
+        backLabel: `Back to ${savingsKindLabels[screen.kind]}`,
+        onBack: () => setScreen({ name: 'category', kind: screen.kind }),
+      })
+    } else {
+      onHeaderChange({
+        title: detailPlanName || savingsKindLabels[screen.kind],
+        backLabel: `Back to ${savingsKindLabels[screen.kind]}`,
+        onBack: () => setScreen({ name: 'category', kind: screen.kind }),
+      })
+    }
+  }, [screen, detailPlanName, onHeaderChange])
 
   useEffect(() => {
     if (!visible) return
@@ -129,7 +166,6 @@ export function SavingsWorkspace({ visible, entryRequest }: { visible: boolean; 
         <SavingsCategory
           kind={screen.kind}
           preferredCurrency={preferredCurrency}
-          onBack={() => setScreen({ name: 'chooser' })}
           onCreate={() => setScreen({ name: 'create', kind: screen.kind })}
           onOpen={(planId, record) => setScreen({ name: 'detail', kind: screen.kind, planId, record })}
         />
@@ -139,7 +175,6 @@ export function SavingsWorkspace({ visible, entryRequest }: { visible: boolean; 
           kind={screen.kind}
           today={today}
           preferredCurrency={preferredCurrency}
-          onBack={() => setScreen({ name: 'category', kind: screen.kind })}
           onCreated={plan => setScreen({
             name: 'detail',
             kind: savingsKindOf(plan.type) ?? screen.kind,
@@ -154,7 +189,7 @@ export function SavingsWorkspace({ visible, entryRequest }: { visible: boolean; 
           kind={screen.kind}
           today={today}
           startRecording={Boolean(screen.record)}
-          onBack={() => setScreen({ name: 'category', kind: screen.kind })}
+          onPlanName={setDetailPlanName}
         />
       )}
     </section>
@@ -178,33 +213,32 @@ function SavingsChooser({ onChoose }: { onChoose: (kind: SavingsKind) => void })
   ]
   return (
     <div className="savings-chooser">
-      <h2 className="savings-screen-title">Choose Savings Type</h2>
       <p className="savings-lede">
         Optional and independent — Daily Pace tracks what you record; it doesn’t hold your money.
       </p>
       <div className="savings-chooser-grid">
         {options.map(({ kind, icon: Icon, title, description }) => (
-          <article className="savings-chooser-card" key={kind}>
-            <span className="savings-chooser-icon"><Icon size={34} strokeWidth={1.7} aria-hidden="true" /></span>
-            <h3>{title}</h3>
-            <p>{description}</p>
-            <button
-              type="button" className="welcome-action welcome-action-primary savings-continue"
-              onClick={() => onChoose(kind)}
-            >
-              Continue <ChevronRight size={18} aria-hidden="true" />
-            </button>
-          </article>
+          <button
+            type="button" className="savings-chooser-card" key={kind}
+            aria-label={`${title}. ${description}`}
+            onClick={() => onChoose(kind)}
+          >
+            <span className="savings-chooser-icon"><Icon size={26} strokeWidth={1.7} aria-hidden="true" /></span>
+            <span className="savings-chooser-text">
+              <strong>{title}</strong>
+              <span>{description}</span>
+            </span>
+            <ChevronRight size={20} aria-hidden="true" />
+          </button>
         ))}
       </div>
     </div>
   )
 }
 
-function SavingsCategory({ kind, preferredCurrency, onBack, onCreate, onOpen }: {
+function SavingsCategory({ kind, preferredCurrency, onCreate, onOpen }: {
   kind: SavingsKind
   preferredCurrency?: Currency
-  onBack: () => void
   onCreate: () => void
   onOpen: (planId: string, record?: boolean) => void
 }) {
@@ -247,14 +281,6 @@ function SavingsCategory({ kind, preferredCurrency, onBack, onCreate, onOpen }: 
 
   return (
     <div className="savings-category">
-      <BackButton label="Choose Savings Type" onClick={onBack} />
-      <div className="savings-category-heading">
-        <h2 className="savings-screen-title">{savingsKindLabels[kind]}</h2>
-        <button type="button" className="welcome-action welcome-action-primary" onClick={onCreate}>
-          <Plus size={18} aria-hidden="true" />Create Savings Plan
-        </button>
-      </div>
-
       {error && (
         <p className="auth-error savings-notice" role="alert">{error}{' '}
           <button type="button" className="auth-text-action" onClick={() => setRevision(value => value + 1)}>
@@ -264,15 +290,29 @@ function SavingsCategory({ kind, preferredCurrency, onBack, onCreate, onOpen }: 
       )}
       {!plans && !error && <p role="status" className="savings-loading">Loading your savings plans…</p>}
 
-      {plans && (
+      {plans && plans.length === 0 && (
+        <div className="savings-empty">
+          <PiggyBank size={44} strokeWidth={1.5} aria-hidden="true" />
+          <p>{emptyCopy}</p>
+          <button type="button" className="welcome-action welcome-action-primary" onClick={onCreate}>
+            Create Savings Plan
+          </button>
+        </div>
+      )}
+
+      {plans && plans.length > 0 && (
         <>
+          <div className="savings-category-actions">
+            <button type="button" className="welcome-action welcome-action-primary" onClick={onCreate}>
+              <Plus size={18} aria-hidden="true" />New plan
+            </button>
+          </div>
+
           <article className="savings-total-card">
-            <p className="savings-total-label">
-              Total accumulated {kind === 'target' ? 'target-based' : 'general'} savings · {currency}
-            </p>
+            <p className="savings-total-label">Total saved</p>
             <p className="savings-total-amount">{planMoney(total, currency)}</p>
             <p className="savings-total-meta">
-              {currencyPlans.length} {currencyPlans.length === 1 ? 'plan' : 'plans'} in {currency}
+              {currencyPlans.length} {currencyPlans.length === 1 ? 'plan' : 'plans'} · {currency}
               {otherCurrencies.length > 0 && (
                 <> · Savings in {otherCurrencies.join(', ')} are not included in this total.</>
               )}
@@ -311,15 +351,7 @@ function SavingsCategory({ kind, preferredCurrency, onBack, onCreate, onOpen }: 
             </div>
           )}
 
-          {plans.length === 0 ? (
-            <div className="savings-empty">
-              <PiggyBank size={44} strokeWidth={1.5} aria-hidden="true" />
-              <p>{emptyCopy}</p>
-              <button type="button" className="welcome-action welcome-action-primary" onClick={onCreate}>
-                Create Savings Plan
-              </button>
-            </div>
-          ) : visiblePlans.length === 0 ? (
+          {visiblePlans.length === 0 ? (
             <p className="savings-empty-copy" role="status">
               No {savingsKindLabels[kind].toLowerCase()} plans match this view.
             </p>
@@ -347,7 +379,15 @@ function SavingsPlanCard({ plan, onOpen }: { plan: SavingsPlan; onOpen: (record?
           {kind === 'target' ? <Target size={22} aria-hidden="true" /> : <Coins size={22} aria-hidden="true" />}
         </span>
         <div>
-          <h3>{plan.name}</h3>
+          <h2>
+            <button
+              type="button" className="savings-plan-open"
+              aria-label={`View ${plan.name}`}
+              onClick={() => onOpen()}
+            >
+              {plan.name}
+            </button>
+          </h2>
           <p>{frequencyLabel(plan.frequency)} · {statusLabel(plan)}</p>
         </div>
       </div>
@@ -376,9 +416,6 @@ function SavingsPlanCard({ plan, onOpen }: { plan: SavingsPlan; onOpen: (record?
         <button type="button" className="welcome-action welcome-action-primary" onClick={() => onOpen(true)}>
           Record savings
         </button>
-        <button type="button" className="auth-text-action" onClick={() => onOpen()}>
-          View plan
-        </button>
       </div>
     </article>
   )
@@ -403,11 +440,10 @@ function optionalAmount(input: string, currency: Currency, allowZero = false): s
   return decimalAmountFromInput(trimmed, currency) ?? undefined
 }
 
-function CreateSavingsPlan({ kind, today, preferredCurrency, onBack, onCreated }: {
+function CreateSavingsPlan({ kind, today, preferredCurrency, onCreated }: {
   kind: SavingsKind
   today: string
   preferredCurrency?: Currency
-  onBack: () => void
   onCreated: (plan: SavingsPlan) => void
 }) {
   const [values, setValues] = useState<CreateValues>({
@@ -423,6 +459,7 @@ function CreateSavingsPlan({ kind, today, preferredCurrency, onBack, onCreated }
   })
   const currencyTouched = useRef(false)
   const [reviewing, setReviewing] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
   const [draft, setDraft] = useState<SavingsPlanDraft>()
   const [conflict, setConflict] = useState(false)
   const [pending, setPending] = useState(false)
@@ -441,6 +478,21 @@ function CreateSavingsPlan({ kind, today, preferredCurrency, onBack, onCreated }
     if (key === 'currency') currencyTouched.current = true
     setValues(current => ({ ...current, [key]: value }))
   }
+
+  // Optional fields live behind a disclosure; it must reopen whenever it
+  // holds entered values (e.g. back from review) or a field error, so
+  // nothing the user typed is ever hidden.
+  const optionalHasValues = Boolean(
+    values.targetDate || values.expectedContributionAmount || values.initialSavedAmount
+    || values.reminderTime !== '19:00' || (kind === 'general' && values.targetAmount),
+  )
+  useEffect(() => {
+    const optionalErrorKeys = [
+      'targetdate', 'expectedcontributionamount', 'initialsavedamount', 'remindertime',
+      ...(kind === 'general' ? ['targetamount'] : []),
+    ]
+    if (optionalErrorKeys.some(key => fieldErrors[key]?.length)) setMoreOpen(true)
+  }, [fieldErrors, kind])
 
   function validate(): SavingsPlanDraft | undefined {
     const errors: Record<string, string[]> = {}
@@ -544,15 +596,22 @@ function CreateSavingsPlan({ kind, today, preferredCurrency, onBack, onCreated }
     ['Reminder time', values.reminderTime ? formatReminderTime(values.reminderTime) : 'Not specified'],
   ]
 
+  const targetAmountField = (
+    <label>{kind === 'target' ? 'Target amount' : 'Target amount (optional)'}
+      <input
+        name="targetAmount" inputMode="decimal" value={values.targetAmount}
+        placeholder="0.00"
+        onChange={event => set('targetAmount', event.currentTarget.value)}
+      />
+      <FieldError errors={fieldErrors} name="targetamount" />
+    </label>
+  )
+
   return (
     <div className="savings-create">
-      <BackButton label={savingsKindLabels[kind]} onClick={onBack} />
-      <h2 className="savings-screen-title">Create Savings Plan</h2>
       <p className="savings-lede">
-        {kind === 'target'
-          ? 'Save towards a specific financial goal.'
-          : 'Build a savings habit at your own pace.'}{' '}
-        No income source or budget is needed.
+        {kind === 'target' ? 'For a specific goal.' : 'At your own pace.'}{' '}
+        No income or budget needed.
       </p>
       {error && <p className="auth-error savings-notice" role="alert">{error}</p>}
       {locked && !pending && (
@@ -601,51 +660,58 @@ function CreateSavingsPlan({ kind, today, preferredCurrency, onBack, onCreated }
               </select>
               <FieldError errors={fieldErrors} name="frequency" />
             </label>
-            <label>{kind === 'target' ? 'Target amount' : 'Target amount (optional)'}
-              <input
-                name="targetAmount" inputMode="decimal" value={values.targetAmount}
-                placeholder="0.00"
-                onChange={event => set('targetAmount', event.currentTarget.value)}
-              />
-              <FieldError errors={fieldErrors} name="targetamount" />
-            </label>
-            <label>Completion date (optional)
-              <input
-                name="targetDate" type="date" value={values.targetDate} min={values.startDate || undefined}
-                onChange={event => set('targetDate', event.currentTarget.value)}
-              />
-              <FieldError errors={fieldErrors} name="targetdate" />
-            </label>
-            <label>Expected contribution (optional)
-              <input
-                name="expectedContributionAmount" inputMode="decimal"
-                value={values.expectedContributionAmount} placeholder="0.00"
-                onChange={event => set('expectedContributionAmount', event.currentTarget.value)}
-              />
-              <FieldError errors={fieldErrors} name="expectedcontributionamount" />
-            </label>
-            <label>Amount already saved (optional)
-              <input
-                name="initialSavedAmount" inputMode="decimal" value={values.initialSavedAmount}
-                placeholder="0.00"
-                onChange={event => set('initialSavedAmount', event.currentTarget.value)}
-              />
-              <span className="savings-field-hint">
-                Money you have already put aside. It counts towards the total, but not as a new contribution.
-              </span>
-              <FieldError errors={fieldErrors} name="initialsavedamount" />
-            </label>
-            <label>Reminder time
-              <input
-                name="reminderTime" type="time" value={values.reminderTime}
-                onChange={event => set('reminderTime', event.currentTarget.value)}
-              />
-              <span className="savings-field-hint">
-                Reminder delivery arrives in the notification update.
-              </span>
-              <FieldError errors={fieldErrors} name="remindertime" />
-            </label>
+            {kind === 'target' && targetAmountField}
           </fieldset>
+
+          <button
+            type="button" className="savings-more-toggle"
+            aria-expanded={moreOpen} aria-controls="savings-more-options"
+            onClick={() => setMoreOpen(open => !open)}
+          >
+            More options (optional)
+            <ChevronDown size={18} aria-hidden="true" data-open={moreOpen || undefined} />
+          </button>
+          {moreOpen && (
+            <fieldset className="savings-fields" id="savings-more-options" disabled={pending || locked}>
+              {kind === 'general' && targetAmountField}
+              <label>Completion date
+                <input
+                  name="targetDate" type="date" value={values.targetDate} min={values.startDate || undefined}
+                  onChange={event => set('targetDate', event.currentTarget.value)}
+                />
+                <FieldError errors={fieldErrors} name="targetdate" />
+              </label>
+              <label>Expected contribution
+                <input
+                  name="expectedContributionAmount" inputMode="decimal"
+                  value={values.expectedContributionAmount} placeholder="0.00"
+                  onChange={event => set('expectedContributionAmount', event.currentTarget.value)}
+                />
+                <FieldError errors={fieldErrors} name="expectedcontributionamount" />
+              </label>
+              <label>Amount already saved
+                <input
+                  name="initialSavedAmount" inputMode="decimal" value={values.initialSavedAmount}
+                  placeholder="0.00"
+                  onChange={event => set('initialSavedAmount', event.currentTarget.value)}
+                />
+                <span className="savings-field-hint">
+                  Money you have already put aside. It counts towards the total, but not as a new contribution.
+                </span>
+                <FieldError errors={fieldErrors} name="initialsavedamount" />
+              </label>
+              <label>Reminder time
+                <input
+                  name="reminderTime" type="time" value={values.reminderTime}
+                  onChange={event => set('reminderTime', event.currentTarget.value)}
+                />
+                <span className="savings-field-hint">
+                  Reminder delivery arrives in the notification update.
+                </span>
+                <FieldError errors={fieldErrors} name="remindertime" />
+              </label>
+            </fieldset>
+          )}
           <div className="savings-actions">
             <button type="submit" className="welcome-action welcome-action-primary" disabled={pending || locked}>
               Review plan
@@ -654,7 +720,7 @@ function CreateSavingsPlan({ kind, today, preferredCurrency, onBack, onCreated }
         </form>
       ) : (
         <div className="savings-form-card">
-          <h3 className="savings-card-title">Review your plan</h3>
+          <h2 className="savings-card-title">Review your plan</h2>
           <dl className="savings-facts">
             {reviewRows.map(([label, value]) => (
               <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
@@ -672,7 +738,10 @@ function CreateSavingsPlan({ kind, today, preferredCurrency, onBack, onCreated }
               {pending ? 'Creating plan…' : locked ? 'Retry same submission' : 'Confirm and create plan'}
             </button>
             {!locked && (
-              <button type="button" className="auth-text-action" disabled={pending} onClick={() => setReviewing(false)}>
+              <button
+                type="button" className="auth-text-action" disabled={pending}
+                onClick={() => { setReviewing(false); if (optionalHasValues) setMoreOpen(true) }}
+              >
                 Back to edit
               </button>
             )}
@@ -691,12 +760,12 @@ function CreateSavingsPlan({ kind, today, preferredCurrency, onBack, onCreated }
   )
 }
 
-function SavingsPlanDetail({ planId, kind, today, startRecording, onBack }: {
+function SavingsPlanDetail({ planId, kind, today, startRecording, onPlanName }: {
   planId: string
   kind: SavingsKind
   today: string
   startRecording: boolean
-  onBack: () => void
+  onPlanName: (name: string) => void
 }) {
   const [plan, setPlan] = useState<SavingsPlan>()
   const [error, setError] = useState('')
@@ -717,6 +786,11 @@ function SavingsPlanDetail({ planId, kind, today, startRecording, onBack }: {
     return () => controller.abort()
   }, [planId, revision])
 
+  useEffect(() => {
+    onPlanName(plan?.name ?? '')
+    return () => onPlanName('')
+  }, [plan?.name, onPlanName])
+
   const planKind = plan ? savingsKindOf(plan.type) ?? kind : kind
   const recordedTotal = plan
     ? subtractMoneyAmounts(plan.totalSaved, plan.initialSavedAmount)
@@ -724,7 +798,6 @@ function SavingsPlanDetail({ planId, kind, today, startRecording, onBack }: {
 
   return (
     <div className="savings-detail">
-      <BackButton label={savingsKindLabels[kind]} onClick={onBack} />
       {notice && <p className="savings-note" role="status">{notice}</p>}
       {error && (
         <p className="auth-error savings-notice" role="alert">{error}{' '}
@@ -744,8 +817,9 @@ function SavingsPlanDetail({ planId, kind, today, startRecording, onBack }: {
                   : <Coins size={22} aria-hidden="true" />}
               </span>
               <div>
-                <h2 className="savings-detail-title">{plan.name}</h2>
-                <p>{savingsKindLabels[planKind]} · {frequencyLabel(plan.frequency)} · {statusLabel(plan)}</p>
+                <p className="savings-detail-meta">
+                  {savingsKindLabels[planKind]} · {frequencyLabel(plan.frequency)} · {statusLabel(plan)}
+                </p>
               </div>
             </div>
 
@@ -846,6 +920,9 @@ function SavingsPlanDetail({ planId, kind, today, startRecording, onBack }: {
             />
           )}
 
+          <SavingsHistory key={`history-${revision}`} plan={plan} />
+          <SavingsCalendarView key={`calendar-${revision}`} plan={plan} today={today} />
+
           <SavingsReminderEditor
             plan={plan}
             onUpdated={reminder => {
@@ -854,9 +931,6 @@ function SavingsPlanDetail({ planId, kind, today, startRecording, onBack }: {
               setRevision(value => value + 1)
             }}
           />
-
-          <SavingsHistory key={`history-${revision}`} plan={plan} />
-          <SavingsCalendarView key={`calendar-${revision}`} plan={plan} today={today} />
         </>
       )}
     </div>
@@ -932,7 +1006,7 @@ function RecordContribution({ plan, today, onCancel, onSaved, onConflict }: {
 
   return (
     <form className="savings-form-card" onSubmit={onSubmit} noValidate>
-      <h3 className="savings-card-title">Record savings</h3>
+      <h2 className="savings-card-title">Record savings</h2>
       <p className="savings-lede">
         Record money you have already put aside for {plan.name}. This does not change your
         income, expenses or budget balances.
@@ -1027,9 +1101,9 @@ function SavingsReminderEditor({ plan, onUpdated }: {
 
   return (
     <section className="savings-form-card" aria-labelledby="savings-reminder-title">
-      <h3 className="savings-card-title" id="savings-reminder-title">
-        <Bell size={19} aria-hidden="true" /> Savings reminder
-      </h3>
+      <h2 className="savings-card-title" id="savings-reminder-title">
+        <Bell size={19} aria-hidden="true" /> Reminder
+      </h2>
       <p className="savings-lede">
         {reminder.enabled
           ? `${frequencyLabel(plan.frequency)} reminder scheduled for ${formatReminderTime(reminder.localTime)}`
@@ -1053,8 +1127,8 @@ function SavingsReminderEditor({ plan, onUpdated }: {
             onChange={event => setTime(event.currentTarget.value)}
           />
         </label>
-        <button type="submit" className="welcome-action welcome-action-primary" disabled={pending || !time}>
-          {pending ? 'Saving…' : 'Save reminder time'}
+        <button type="submit" className="savings-secondary-button" disabled={pending || !time}>
+          {pending ? 'Saving…' : 'Save time'}
         </button>
       </form>
     </section>
@@ -1127,7 +1201,7 @@ function SavingsHistory({ plan }: { plan: SavingsPlan }) {
 
   return (
     <section className="savings-form-card" aria-labelledby="savings-history-title">
-      <h3 className="savings-card-title" id="savings-history-title">Contribution history</h3>
+      <h2 className="savings-card-title" id="savings-history-title">History</h2>
       {!isZeroMoney(plan.initialSavedAmount) && (
         <p className="savings-note">
           Amount already saved at start: {planMoney(plan.initialSavedAmount, plan.currency)}.
@@ -1159,7 +1233,7 @@ function SavingsHistory({ plan }: { plan: SavingsPlan }) {
           </button>
         </p>
       )}
-      {!items && !error && <p role="status" className="savings-loading">Loading contribution history…</p>}
+      {!items && !error && <p role="status" className="savings-loading">Loading history…</p>}
       {items && items.length === 0 && (
         <p className="savings-empty-copy" role="status">
           {filtered
@@ -1263,9 +1337,9 @@ function SavingsCalendarView({ plan, today }: { plan: SavingsPlan; today: string
   return (
     <section className="savings-form-card" aria-labelledby="savings-calendar-title">
       <div className="savings-calendar-heading">
-        <h3 className="savings-card-title" id="savings-calendar-title">
-          <CalendarDays size={19} aria-hidden="true" /> Savings calendar
-        </h3>
+        <h2 className="savings-card-title" id="savings-calendar-title">
+          <CalendarDays size={19} aria-hidden="true" /> Calendar
+        </h2>
         <div className="savings-calendar-nav">
           <button
             type="button" aria-label="Previous month"
@@ -1290,7 +1364,7 @@ function SavingsCalendarView({ plan, today }: { plan: SavingsPlan; today: string
           </button>
         </p>
       )}
-      {!calendar && !error && <p role="status" className="savings-loading">Loading savings calendar…</p>}
+      {!calendar && !error && <p role="status" className="savings-loading">Loading calendar…</p>}
       {calendar && (
         <>
           <div className="savings-calendar-grid" role="grid" aria-label={`Savings in ${monthLabel}`}>
