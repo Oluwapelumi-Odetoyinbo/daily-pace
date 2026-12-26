@@ -1,4 +1,4 @@
-import { ArrowDownLeft, ArrowUpRight, Car, ChevronRight, Coffee, Gift, Heart, PiggyBank, ShoppingCart } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, Car, Coffee, Gift, Heart, PiggyBank, ShoppingCart } from 'lucide-react'
 import './dashboard-quick-cards.css'
 
 const shortcuts = [
@@ -17,25 +17,19 @@ export function QuickActionsCard({ onAddExpense, onAddIncome, onCreateSavingsPla
   onCreateSavingsPlan: () => void
 }) {
   const actions = [
-    { title: 'Add expense', icon: ArrowUpRight, run: onAddExpense },
-    { title: 'Add income', icon: ArrowDownLeft, run: onAddIncome },
-    { title: 'Create savings plan', icon: PiggyBank, run: onCreateSavingsPlan },
+    { title: 'Expense', label: 'Add expense', icon: ArrowUpRight, run: onAddExpense },
+    { title: 'Income', label: 'Add income', icon: ArrowDownLeft, run: onAddIncome },
+    { title: 'Savings', label: 'Create savings plan', icon: PiggyBank, run: onCreateSavingsPlan },
   ]
 
   return (
-    <section className="dash-quick-card" aria-labelledby="quick-actions-title">
-      <h2 id="quick-actions-title">What would you like to add?</h2>
-      <div className="dash-action-list">
-        {actions.map(({ title, icon: Icon, run }) => (
-          <button key={title} className="dash-action-row" type="button" onClick={run}>
-            <span className="dash-action-icon"><Icon size={19} aria-hidden="true" /></span>
-            <span className="dash-action-label">
-              <strong>{title}</strong>
-            </span>
-            <ChevronRight size={17} className="dash-action-arrow" aria-hidden="true" />
-          </button>
-        ))}
-      </div>
+    <section className="dash-quick-actions" aria-label="Quick actions">
+      {actions.map(({ title, label, icon: Icon, run }) => (
+        <button key={title} className="dash-quick-tile" type="button" onClick={run} aria-label={label}>
+          <span className="dash-action-icon"><Icon size={20} aria-hidden="true" /></span>
+          <span>{title}</span>
+        </button>
+      ))}
     </section>
   )
 }

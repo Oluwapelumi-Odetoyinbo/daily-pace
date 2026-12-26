@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { failureMessage } from './auth/accountFlows'
 import { accountRequest } from './auth/session'
 import { planMoney } from './budgets/spendingPlanApi'
@@ -16,12 +16,11 @@ export type IncomeSource = {
 }
 type SourcePage = { items: IncomeSource[]; pageSize: number | string; totalCount: number | string }
 
-export function HomeIncomeSource({ sourceId, selected, summaryLoading, onSelect, action }: {
+export function HomeIncomeSource({ sourceId, selected, summaryLoading, onSelect }: {
   sourceId: string
   selected?: IncomeSource
   summaryLoading: boolean
   onSelect: (id: string) => void
-  action?: ReactNode
 }) {
   const [sources, setSources] = useState<IncomeSource[]>([])
   const [page, setPage] = useState(1)
@@ -53,9 +52,8 @@ export function HomeIncomeSource({ sourceId, selected, summaryLoading, onSelect,
   return (
     <div className="dash-summary-source">
       <label htmlFor={selectId}>Income source</label>
-      {action && <div className="dash-summary-source-action">{action}</div>}
       <select id={selectId} value={sourceId} onChange={event => onSelect(event.currentTarget.value)}>
-        <option value="">Choose an income source</option>
+        <option value="">All sources</option>
         {sourceId && !options.some(source => source.incomeId === sourceId) && <option value={sourceId}>Selected income source</option>}
         {options.map(source => <option key={source.incomeId} value={source.incomeId}>{source.label} · {source.currency}</option>)}
       </select>
