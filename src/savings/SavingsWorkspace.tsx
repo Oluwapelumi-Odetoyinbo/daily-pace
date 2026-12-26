@@ -1296,16 +1296,21 @@ function calendarTone(state: string): CalendarTone {
   const normalized = state.toLowerCase().replace(/[^a-z]/g, '')
   // Exact quiet states first: 'nocontribution' contains 'contribut' and
   // must not be read as a saved day.
-  if (['flexible', 'neutral', 'none', 'nosaving', 'nocontribution'].includes(normalized)) return 'neutral'
+  if (['flexible', 'neutral', 'none', 'nosaving', 'nocontribution', 'notrecorded', 'unrecorded', 'norecord'].includes(normalized)) return 'neutral'
   if (['upcoming', 'future'].includes(normalized)) return 'upcoming'
   if (['open', 'pending', 'current', 'stillopen'].includes(normalized)) return 'open'
   if (normalized.includes('miss')) return 'missed'
   if (normalized.includes('partial')) return 'partial'
   if (normalized.includes('exceed')) return 'exceeded'
   if (normalized.includes('complet')) return 'completed'
-  if (normalized.includes('saved') || normalized.includes('contribut')) return 'saved'
+  // The backend calls a day with a contribution 'recorded'.
+  if (normalized.includes('record') || normalized.includes('saved') || normalized.includes('contribut')) return 'saved'
   return 'unknown'
 }
+
+// Quiet days (neutral, upcoming, unrecognised) get no dot and no legend
+// entry; only states that mean something are marked.
+const quietTones: CalendarTone[] = ['neutral', 'upcoming', 'unknown']
 
 const toneLabels: Record<CalendarTone, string> = {
   saved: 'Saved',
@@ -1320,7 +1325,7 @@ const toneLabels: Record<CalendarTone, string> = {
 }
 
 const toneOrder: CalendarTone[] = [
-  'saved', 'completed', 'exceeded', 'partial', 'missed', 'open', 'upcoming', 'neutral', 'unknown',
+  'saved', 'completed', 'exceeded', 'partial', 'missed', 'open',
 ]
 
 function monthBounds(month: string): { from: string; to: string; days: number } {
@@ -1423,13 +1428,16 @@ function SavingsCalendarView({ plan, today }: { plan: SavingsPlan; today: string
                   aria-label={cellLabel} title={cellLabel}
                 >
                   <strong>{index + 1}</strong>
-                  <span className="savings-calendar-dot" data-tone={tone} aria-hidden="true" />
+                  <span
+                    className="savings-calendar-dot" data-tone={tone}
+                    data-quiet={quietTones.includes(tone) || undefined} aria-hidden="true"
+                  />
                 </span>
               )
             })}
           </div>
 
-          {tonesPresent.length > 0 && (
+          {toneOrder.some(tone => tonesPresent.includes(tone)) && (
             <ul className="savings-calendar-legend" aria-label="Calendar legend">
               {toneOrder.filter(tone => tonesPresent.includes(tone)).map(tone => (
                 <li key={tone}>

@@ -494,8 +494,7 @@
   border: 1.5px solid var(--pace-leaf);
   opacity: 1;
 }
-.savings-calendar-dot[data-tone="upcoming"] { opacity: .3; }
-.savings-calendar-dot[data-tone="neutral"] { opacity: .18; }
+.savings-calendar-dot[data-quiet] { visibility: hidden; }
 .savings-calendar-day[data-today] { outline: 2px solid var(--pace-leaf); outline-offset: -2px; }
 .savings-calendar-day[data-tone="saved"],
 .savings-calendar-day[data-tone="completed"],
