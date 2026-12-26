@@ -215,7 +215,7 @@ function AllowanceAmounts({ day }: { day: AllowanceDay }) {
     <div><dt>Daily allowance</dt><dd>{day.baseAllowance === null ? '—' : planMoney(day.baseAllowance, day.currency)}</dd></div>
     <div><dt>Carried forward</dt><dd>{day.rolloverAmount === null ? '—' : planMoney(day.rolloverAmount, day.currency)}</dd></div>
     <div><dt>Effective limit</dt><dd>{day.dailyLimit === null ? 'No limit' : planMoney(day.dailyLimit, day.currency)}</dd></div>
-    <div><dt>Spent</dt><dd>{planMoney(day.spent, day.currency)}</dd></div>
+    <div><dt>{day.budgetId && day.spendingScope !== 'account' ? 'Spent from funded budget' : 'Spent'}</dt><dd>{planMoney(day.spent, day.currency)}</dd></div>
     <div><dt>Remaining</dt><dd data-over={over || undefined}>{day.remaining === null ? '—' : planMoney(day.remaining, day.currency)}</dd></div>
   </dl>
 }

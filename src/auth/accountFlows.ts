@@ -1,4 +1,4 @@
-import { ApiError } from './session'
+import { ApiError, SessionRefreshedError } from './session'
 
 let grant: { email: string; token: string; expiresAt: number } | undefined
 
@@ -13,12 +13,12 @@ export function resetToken(email?: string) {
 export function clearResetGrant() { grant = undefined }
 
 export function failureMessage(error: unknown, invalid = 'Check the details and try again.', conflict = 'That change conflicts with existing data.') {
+  if (error instanceof SessionRefreshedError) return 'Your session was refreshed. Submit again.'
   if (error instanceof ApiError) {
     if (error.status === 400) {
       const fields = Object.values(error.fields).flat().filter(message => typeof message === 'string')
       return fields.join(' ') || invalid
     }
-    if (error.status === 403) return 'Daily Pace couldn’t verify this request. Try again from the app.'
     if (error.status === 409) return conflict
     if (error.status === 429) return 'Too many attempts. Wait before trying again.'
     if (error.status === 413) return 'That image exceeds the upload limits.'

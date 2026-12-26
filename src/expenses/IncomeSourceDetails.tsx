@@ -30,6 +30,8 @@ export function IncomeSourceDetails({ id }: { id: string }) {
           <div><dt>Recorded income</dt><dd>{planMoney(summary.incomeAmount, summary.currency)}</dd></div>
           <div><dt>Linked spending</dt><dd>{planMoney(summary.allocatedSpent, summary.currency)}</dd></div>
           <div><dt>Tracked remaining</dt><dd>{planMoney(summary.remaining, summary.currency)}</dd></div>
+          {summary.reserved != null && <div><dt>Reserved</dt><dd>{planMoney(summary.reserved, summary.currency)}</dd></div>}
+          {summary.unallocated != null && <div><dt>Unallocated</dt><dd>{planMoney(summary.unallocated, summary.currency)}</dd></div>}
         </dl>
       </>}
     </section>

@@ -7,6 +7,8 @@ export type ExpenseSource = {
   currency: Currency
   incomeDate: string
   remaining: string
+  reserved?: string | null
+  unallocated?: string | null
 }
 
 export type IncomeSourceSummary = ExpenseSource & {
@@ -16,7 +18,7 @@ export type IncomeSourceSummary = ExpenseSource & {
 }
 
 function parseSourceAmounts(text: string) {
-  return parseExactDecimals(text, ['"incomeAmount"', '"allocatedSpent"', '"remaining"'])
+  return parseExactDecimals(text, ['"incomeAmount"', '"allocatedSpent"', '"remaining"', '"reserved"', '"unallocated"'])
 }
 
 export function readIncomeSource(id: string, signal: AbortSignal) {

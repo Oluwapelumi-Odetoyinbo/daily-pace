@@ -11,6 +11,8 @@ export type IncomeSource = {
   incomeAmount: string
   allocatedSpent: string
   remaining: string
+  reserved?: string | null
+  unallocated?: string | null
 }
 type SourcePage = { items: IncomeSource[]; pageSize: number | string; totalCount: number | string }
 
@@ -51,6 +53,7 @@ export function HomeIncomeSource({ sourceId, selected, summaryLoading, onSelect,
   return (
     <div className="dash-summary-source">
       <label htmlFor={selectId}>Income source</label>
+      {action && <div className="dash-summary-source-action">{action}</div>}
       <select id={selectId} value={sourceId} onChange={event => onSelect(event.currentTarget.value)}>
         <option value="">Choose an income source</option>
         {sourceId && !options.some(source => source.incomeId === sourceId) && <option value={sourceId}>Selected income source</option>}
@@ -68,8 +71,9 @@ export function HomeIncomeSource({ sourceId, selected, summaryLoading, onSelect,
         <div><dt>Received</dt><dd>{planMoney(selected.incomeAmount, selected.currency)}</dd></div>
         <div><dt>Spent from source</dt><dd>{planMoney(selected.allocatedSpent, selected.currency)}</dd></div>
         <div><dt>Source remaining</dt><dd>{planMoney(selected.remaining, selected.currency)}</dd></div>
+        {selected.reserved != null && <div><dt>Reserved</dt><dd>{planMoney(selected.reserved, selected.currency)}</dd></div>}
+        {selected.unallocated != null && <div><dt>Unallocated</dt><dd>{planMoney(selected.unallocated, selected.currency)}</dd></div>}
       </dl>}
-      {action && <div className="dash-summary-source-action">{action}</div>}
     </div>
   )
 }

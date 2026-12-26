@@ -374,7 +374,11 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
         {section === 'Home' && profile && <DashboardSummary financeRevision={financeRevision}
           onAddExpense={requestLiveExpense}
           onViewExpenses={() => { setExpenseHistoryRequest(value => value + 1); selectSection('Expenses') }}
-          onAddIncome={requestLiveIncome} onCreateReminder={() => selectSection('Reminders')}
+          onAddIncome={requestLiveIncome}
+          onOpenIncome={() => selectSection('Income')}
+          onCreateBudget={() => selectSection('Budgets')}
+          onOpenBudgets={() => selectSection('Budgets')}
+          onCreateReminder={() => selectSection('Reminders')}
           sourceId={homeSourceId} onSourceChange={setHomeSourceId} />}
         {section === 'Home' && !profile && (
           <>
@@ -445,7 +449,7 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
           </section>
         )}
         {section === 'Insights' && profile && <section className="dash-expenses"><p className="text-muted">Spending insights are coming soon.</p></section>}
-        {profile && <ExpenseWorkspace kind="income" visible={section === 'Income'} editorRequest={liveIncomeRequest} onRecordChange={refreshFinance}
+        {profile && <ExpenseWorkspace kind="income" visible={section === 'Income'} editorRequest={liveIncomeRequest} financeRevision={financeRevision} onRecordChange={refreshFinance}
           clearEditorRequest={() => setLiveIncomeRequest(undefined)} />}
         {section === 'Income' && !profile && <section className="dash-expenses">
           <p className="text-muted">Sign in to record and view income.</p>
@@ -453,6 +457,7 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
         </section>}
         {profile && <BudgetWorkspace visible={section === 'Budgets'} allowanceVisible={section === 'Allowance'}
           onEditAllowance={() => editAllowance('Budgets')} onOpenBudgets={() => selectSection('Budgets')}
+          onOpenIncome={() => selectSection('Income')}
           financeRevision={financeRevision} onPlanChange={refreshFinance} />}
         {(section === 'Budgets' || section === 'Allowance') && !profile && <section className="dash-expenses">
           <p className="text-muted">Sign in to create and manage budgets.</p>

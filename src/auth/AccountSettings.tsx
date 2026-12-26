@@ -234,8 +234,8 @@ export function AccountSettings({ profile, visible, active, onSelect, onRegionCh
 
   function logout() {
     void save(async () => {
-      await signOut()
-      navigate('/login', { replace: true })
+      const confirmed = await signOut()
+      navigate('/login', { replace: true, state: { localSignOut: !confirmed } })
     })
   }
 

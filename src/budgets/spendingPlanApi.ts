@@ -1,13 +1,15 @@
 import { accountRequest } from '../auth/session'
 import { type Currency, formatExpenseAmount } from '../expenses/expenseApi'
+import { type FundingBalance, type FundingSource } from '../expenses/fundingApi'
 
 export const budgetsPath = '/api/budgets'
+export const fundedBudgetsPath = `${budgetsPath}/funded`
 export const allowanceSettingsPath = '/api/allowances/settings'
 export const allowanceTodayPath = '/api/allowances/today'
 export const allowanceHistoryPath = '/api/allowances/history'
 export const budgetPath = (id: string) => `${budgetsPath}/${encodeURIComponent(id)}`
 
-export type BudgetDraft = { clientSubmissionId: string; month: string; currency: Currency; amount: string }
+export type BudgetDraft = { clientSubmissionId: string; month: string; currency: Currency; amount: string; name: string; fundingSource: FundingSource }
 export type Budget = {
   id: string
   month: string
@@ -20,6 +22,10 @@ export type Budget = {
   effectiveOn: string
   archivedOn: string | null
   pending: { amount: string; effectiveOn: string } | null
+  name?: string | null
+  funding?: FundingBalance | null
+  fundingMode?: string
+  reserved?: string | null
 }
 export type BudgetPage = { items: Budget[]; pageSize: number | string; totalCount: number | string }
 
@@ -42,6 +48,8 @@ export type AllowanceDay = {
   spent: string
   remaining: string | null
   rolloverEnabled: boolean
+  spendingScope?: string
+  budgetId?: string | null
 }
 export type RegionalPreferences = { currency: Currency; timezone: string }
 

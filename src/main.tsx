@@ -1,6 +1,6 @@
 import '@fontsource-variable/bricolage-grotesque'
 import '@fontsource-variable/rethink-sans'
-import { StrictMode, type ReactNode, useEffect } from 'react'
+import { StrictMode, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router'
 import { WelcomePage } from './WelcomePage'
@@ -10,7 +10,7 @@ import { RecoveryPage } from './auth/RecoveryPage'
 import { LoginPage } from './auth/LoginPage'
 import { RegisterPage } from './auth/RegisterPage'
 import { VerifyEmailPage } from './auth/VerifyEmailPage'
-import { type AccountProfile, monitorSession, restoreSession, useSession } from './auth/session'
+import { type AccountProfile, useAccount } from './auth/session'
 import './theme.css'
 import './welcome.css'
 import './auth/auth.css'
@@ -38,53 +38,23 @@ function safeReturnPath(value: unknown) {
   return url.pathname + url.search + url.hash
 }
 
-function SessionMonitor() {
-  useEffect(monitorSession, [])
-  return null
-}
-
-function SessionStatus({ status }: { status: 'checking' | 'unavailable' | 'forbidden' }) {
-  return (
-    <main className="grid min-h-dvh place-items-center p-6">
-      <div className="w-full max-w-md rounded-card bg-surface p-8">
-        <h1 className="font-display text-3xl font-extrabold">
-          {status === 'checking' ? 'Checking your session' : status === 'forbidden' ? 'Session check blocked' : 'Session check unavailable'}
-        </h1>
-        {status === 'checking' ? <p className="mt-3 text-muted" role="status">Loading Daily Pace…</p>
-          : <>
-            <p className="mt-3 text-muted" role="alert">{status === 'forbidden'
-              ? 'Daily Pace couldn’t verify the session request. Check that you’re using the app’s address and try again.'
-              : 'Daily Pace couldn’t check your session. Try again when you’re connected.'}</p>
-            <button className="welcome-action welcome-action-primary mt-5 w-fit px-7" type="button"
-              onClick={() => void restoreSession(true)}>Try again</button>
-          </>}
-      </div>
-    </main>
-  )
-}
-
 function ProtectedPage({ render }: { render: (profile: AccountProfile) => ReactNode }) {
-  const session = useSession()
+  const account = useAccount()
   const location = useLocation()
-  if (session.status === 'signed-in') return render(session.profile)
-  if (session.status === 'signed-out') {
-    return <Navigate to="/login" replace state={{ returnTo: safeReturnPath(location.pathname + location.search + location.hash) }} />
-  }
-  return <SessionStatus status={session.status} />
+  if (account) return render(account)
+  return <Navigate to="/login" replace state={{ returnTo: safeReturnPath(location.pathname + location.search + location.hash) }} />
 }
 
 function LoginRoute() {
-  const session = useSession()
+  const account = useAccount()
   const { state } = useLocation()
-  if (session.status === 'signed-in') return <Navigate to={safeReturnPath(state?.returnTo)} replace />
-  if (session.status === 'signed-out') return <LoginPage />
-  return <SessionStatus status={session.status} />
+  if (account) return <Navigate to={safeReturnPath(state?.returnTo)} replace />
+  return <LoginPage />
 }
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <BrowserRouter>
-      <SessionMonitor />
       <Routes>
         <Route path="/" element={<WelcomePage />} />
         <Route path="/register" element={<RegisterPage />} />

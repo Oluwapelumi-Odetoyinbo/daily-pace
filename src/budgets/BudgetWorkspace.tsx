@@ -4,22 +4,25 @@ import { accountRequest, ApiError } from '../auth/session'
 import { failureMessage } from '../auth/accountFlows'
 import { currencies, decimalAmountFromInput, serializeExpense, type Currency } from '../expenses/expenseApi'
 import {
-  allowanceModeLabels, allowanceTodayPath, budgetPath, budgetsPath, planDate, planMoney, planMonth, readCurrentBudget,
+  allowanceModeLabels, allowanceTodayPath, budgetPath, budgetsPath, fundedBudgetsPath, planDate, planMoney, planMonth, readCurrentBudget,
   type AllowanceDay, type Budget, type BudgetDraft, type BudgetPage, type RegionalPreferences,
 } from './spendingPlanApi'
 import { usePlanDate } from './usePlanDate'
 import { AllowanceEditor } from './AllowanceEditor'
+import { FundingPicker, exceedsFunding } from '../expenses/FundingPicker'
+import { subtractMoney, type FundingOption } from '../expenses/fundingApi'
 import './spending-plans.css'
 
 const pageSize = 10
 
-export function BudgetWorkspace({ visible, allowanceVisible, financeRevision, onPlanChange, onEditAllowance, onOpenBudgets }: {
+export function BudgetWorkspace({ visible, allowanceVisible, financeRevision, onPlanChange, onEditAllowance, onOpenBudgets, onOpenIncome }: {
   visible: boolean
   allowanceVisible: boolean
   financeRevision: number
   onPlanChange: () => void
   onEditAllowance: () => void
   onOpenBudgets: () => void
+  onOpenIncome?: () => void
 }) {
   const [page, setPage] = useState(1)
   const [list, setList] = useState<BudgetPage>()
@@ -36,6 +39,10 @@ export function BudgetWorkspace({ visible, allowanceVisible, financeRevision, on
   const [notice, setNotice] = useState('')
   const [editor, setEditor] = useState<Budget | 'new'>()
   const [draft, setDraft] = useState<BudgetDraft>()
+  const [funding, setFunding] = useState<FundingOption | null>(null)
+  const [draftAmount, setDraftAmount] = useState('')
+  const [draftMonth, setDraftMonth] = useState<string>()
+  const [draftCurrency, setDraftCurrency] = useState<Currency>()
   const [conflict, setConflict] = useState(false)
   const [pending, setPending] = useState(false)
   const busy = useRef(false)
@@ -48,6 +55,10 @@ export function BudgetWorkspace({ visible, allowanceVisible, financeRevision, on
   const needsPreferences = visible || allowanceVisible
   const localDate = usePlanDate(visible, preferences?.timezone)
   const preferredCurrency = preferences?.currency
+  const createCurrency = draft?.currency ?? draftCurrency ?? preferredCurrency
+  const createMonth = draft?.month ?? draftMonth ?? localDate?.slice(0, 7)
+  const budgetStart = createMonth ? `${createMonth}-01` : ''
+  const fundingDate = budgetStart && localDate && budgetStart < localDate ? localDate : budgetStart
   const editorBudgetId = editor && editor !== 'new' ? editor.id : undefined
   const readScope = `${localDate ?? ''}:${financeRevision}`
 
@@ -146,7 +157,7 @@ export function BudgetWorkspace({ visible, allowanceVisible, financeRevision, on
   function create(payload: BudgetDraft) {
     setDraft(payload)
     void perform(async () => {
-      const saved = await accountRequest<Budget>(budgetsPath, { method: 'POST', body: payload, serialize: serializeExpense })
+      const saved = await accountRequest<Budget>(fundedBudgetsPath, { method: 'POST', body: payload, serialize: serializeExpense })
       setDraft(undefined)
       setEditor(undefined)
       setPage(1)
@@ -173,8 +184,19 @@ export function BudgetWorkspace({ visible, allowanceVisible, financeRevision, on
       setFieldErrors({ amount: ['Enter a positive budget amount with up to two decimal places.'] })
       return
     }
-    if (editor === 'new') create({ clientSubmissionId: crypto.randomUUID(), month: String(data.get('month')), currency, amount })
-    else void perform(async () => {
+    if (editor === 'new') {
+      const name = String(data.get('name') ?? '').trim()
+      if (!name) { setFieldErrors({ name: ['Enter a budget name.'] }); return }
+      if (!funding?.source || funding.currency !== currency || (funding.effectiveOn && funding.effectiveOn > fundingDate)) {
+        setFieldErrors({ fundingsource: ['Choose an eligible funding source for this currency and period.'] })
+        return
+      }
+      if (exceedsFunding(amount, funding.available)) {
+        setFieldErrors({ amount: ['The budget amount exceeds the unallocated funds shown for this source.'] })
+        return
+      }
+      create({ clientSubmissionId: crypto.randomUUID(), month: String(data.get('month')), currency, amount, name, fundingSource: funding.source })
+    } else void perform(async () => {
       const saved = await accountRequest<Budget>(budgetPath(editor.id), { method: 'PUT', body: { amount }, serialize: serializeExpense })
       setEditor(saved)
       reload()
@@ -184,7 +206,8 @@ export function BudgetWorkspace({ visible, allowanceVisible, financeRevision, on
   }
 
   function archive(budget: Budget) {
-    if (!window.confirm(`Archive the ${planMonth(budget.month)} ${budget.currency} budget? Its spending history will remain available.`)) return
+    const title = budget.name?.trim() || planMonth(budget.month)
+    if (!window.confirm(`Close ${title}? The unused money will become unallocated again. Your spending history will remain.`)) return
     void perform(async () => {
       await accountRequest<void>(budgetPath(budget.id), { method: 'DELETE' })
       setEditor(undefined)
@@ -211,7 +234,7 @@ export function BudgetWorkspace({ visible, allowanceVisible, financeRevision, on
         <h2 id={editorTitleId} ref={heading} tabIndex={-1}>{existing ? 'Budget details' : 'Create budget'}</h2>
         {error && <p className="auth-error" role="alert">{error}</p>}
         {existing && <BudgetAmounts budget={existing} localDate={localDate} />}
-        {editor === 'new' && <p className="text-muted">Set a spending target for a month and currency.</p>}
+        {editor === 'new' && <p className="text-muted">Set aside part of a funding source for a monthly budget.</p>}
         {draft && !existing && <p role="status">{conflict
           ? 'Review your budgets before starting a new submission.'
           : pending ? 'Saving budget…' : 'The save could not be confirmed. Retry the same submission to avoid creating a duplicate.'}</p>}
@@ -220,13 +243,33 @@ export function BudgetWorkspace({ visible, allowanceVisible, financeRevision, on
         </p>}
         {(preferences || existing) && !existing?.archivedOn && <fieldset className="expense-fields" disabled={pending || Boolean(draft && !existing)}>
           {!existing && <>
-            <label>Month<input name="month" type="month" required defaultValue={draft?.month ?? localDate?.slice(0, 7)} />{fieldError('month')}</label>
-            <label>Currency<select name="currency" defaultValue={draft?.currency ?? preferences?.currency} required>
+            <label>Budget name<input name="name" required defaultValue={draft?.name} />{fieldError('name')}</label>
+            <label>Month<input name="month" type="month" required value={createMonth ?? ''} onChange={event => {
+              setDraftMonth(event.currentTarget.value)
+              setFunding(null)
+            }} />{fieldError('month')}</label>
+            <label>Currency<select name="currency" value={createCurrency} required onChange={event => {
+              setDraftCurrency(event.currentTarget.value as Currency)
+              setFunding(null)
+            }}>
               {currencies.map(code => <option key={code}>{code}</option>)}
             </select>{fieldError('currency')}</label>
+            {createCurrency && <FundingPicker key={`${createCurrency}:${createMonth}`} currency={createCurrency} date={fundingDate}
+              budgetCreation value={funding} onChange={setFunding} onOpenIncome={onOpenIncome} onRecordIncome={onOpenIncome} />}
+            {fieldError('fundingsource')}
+            {funding?.available && draftAmount && createCurrency && (() => {
+              const amount = decimalAmountFromInput(draftAmount, createCurrency)
+              if (!amount) return null
+              const over = exceedsFunding(amount, funding.available)
+              const remaining = subtractMoney(funding.available, amount)
+              return over
+                ? <p className="auth-error" role="alert">This amount exceeds the {planMoney(funding.available, createCurrency)} unallocated for {funding.label}.</p>
+                : <p role="status">After creating this budget, {planMoney(remaining, createCurrency)} of {funding.label} will remain unallocated.</p>
+            })()}
           </>}
           <label>{existing ? 'New budget amount' : 'Budget amount'}<input name="amount" inputMode="decimal" required
-            defaultValue={existing?.pending?.amount ?? existing?.amount ?? draft?.amount} />{fieldError('amount')}</label>
+            defaultValue={existing?.pending?.amount ?? existing?.amount ?? draft?.amount}
+            onChange={event => { if (!existing) setDraftAmount(event.currentTarget.value) }} />{fieldError('amount')}</label>
         </fieldset>}
         <div className="expense-actions">
           {!existing?.archivedOn && <button className="welcome-action welcome-action-primary" disabled={pending || (!preferences && !existing) || (conflict && !existing)}>
@@ -244,7 +287,10 @@ export function BudgetWorkspace({ visible, allowanceVisible, financeRevision, on
     setError('')
     setFieldErrors({})
     if (budget) editBudget(budget.id)
-    else setEditor('new')
+    else {
+      if (!draft) { setDraftMonth(undefined); setDraftCurrency(undefined); setFunding(null) }
+      setEditor('new')
+    }
   }
 
   const historyReady = currentBudget !== undefined || Boolean(currentError || preferencesError)
@@ -295,8 +341,9 @@ export function BudgetWorkspace({ visible, allowanceVisible, financeRevision, on
       {historyReady && history?.map(budget => (
         <article className="budget-history-card" key={budget.id}>
           <div>
-            <h3>{planMonth(budget.month)} · {budget.currency}</h3>
+            <h3>{budget.name || planMonth(budget.month)} · {budget.currency}</h3>
             <p>{budgetStatus(budget, localDate).detail}</p>
+            <p>{budget.funding ? budget.funding.label : 'Unfunded tracking budget'}</p>
           </div>
           <strong data-over={budget.remaining.startsWith('-') || undefined}>{planMoney(budget.remaining, budget.currency)}</strong>
           <button type="button" disabled={pending} onClick={event => openEditor(event, budget)}>View budget <ArrowRight size={15} aria-hidden="true" /></button>
@@ -345,6 +392,8 @@ function BudgetHero({ budget, localDate, disabled, onView }: { budget: Budget; l
         <span className="budget-status" data-tone={status.tone}><i />{status.badge}</span>
       </div>
       <p className="budget-hero-label">{over ? 'Over monthly budget' : 'Monthly budget remaining'}</p>
+      {budget.name && <p className="budget-hero-label">{budget.name}</p>}
+      <p className="budget-hero-note">{budget.funding ? `Funded from ${budget.funding.label}` : 'Unfunded tracking budget'}</p>
       <p className="budget-hero-amount">{planMoney(over ? budget.remaining.slice(1) : budget.remaining, budget.currency)}</p>
       <div className="budget-meter" data-over={over || undefined} role="progressbar" aria-valuenow={Math.round(percent)} aria-valuemin={0} aria-valuemax={100} aria-label="Budget used">
         <span style={{ width: `${over ? 100 : percent}%` }} />
@@ -458,6 +507,12 @@ function BudgetAmounts({ budget, localDate, subordinate = false }: { budget: Bud
   return (
     <>
       <Heading>{planMonth(budget.month)} · {budget.currency}</Heading>
+      {budget.name && <p><strong>{budget.name}</strong></p>}
+      {budget.funding ? <>
+        <p>Funded from {budget.funding.label}</p>
+        <p>{planMoney(budget.funding.unallocated, budget.currency)} unallocated in this source</p>
+        {budget.reserved != null && <p>{planMoney(budget.reserved, budget.currency)} reserved for this budget</p>}
+      </> : <p className="text-muted">Unfunded tracking budget</p>}
       <strong className="plan-amount" data-over={over || undefined}>
         {planMoney(over ? budget.remaining.slice(1) : budget.remaining, budget.currency)} {over ? 'over budget' : 'remaining'}
       </strong>

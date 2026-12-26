@@ -1,3 +1,5 @@
+import { type FundingReference } from './fundingApi'
+
 export const currencies = ['NGN', 'USD', 'GBP', 'EUR', 'GHS', 'CAD', 'ZAR'] as const
 export const paymentMethods = { cash: 'Cash', card: 'Card', bank_transfer: 'Bank transfer', mobile_money: 'Mobile money', other: 'Other' }
 export type Currency = typeof currencies[number]
@@ -10,6 +12,8 @@ export type ExpenseValues = {
   description: string | null
   notes: string | null
   incomeSourceId?: string | null
+  openingFundsId?: string | null
+  budgetId?: string | null
 }
 export type ExpenseDraft = ExpenseValues & { clientSubmissionId: string; currency: Currency }
 export type Expense = Omit<ExpenseDraft, 'categoryId'> & {
@@ -17,6 +21,7 @@ export type Expense = Omit<ExpenseDraft, 'categoryId'> & {
   category: { id: string; name: string; isArchived: boolean }
   createdAt: string
   updatedAt: string
+  funding?: FundingReference | null
 }
 export type ExpensePage = { items: Expense[]; page: number | string; pageSize: number | string; totalCount: number | string }
 

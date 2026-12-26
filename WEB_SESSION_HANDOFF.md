@@ -1,8 +1,8 @@
 # Daily Pace persistent web sign-in
 
-**Status** · Earlier proposal, superseded by the Railway browser-session release.
+**Status** · Proposal only. The web app currently uses **bearer tokens** (`/api/auth/login`, `/api/auth/refresh`, `/api/auth/logout`) with in-memory credentials, not `/api/web-session`.
 
-The frontend now uses same-origin `/api/web-session` for login, restoration, and logout. Railway owns the session. The Vite proxy and Vercel rewrite forward existing API paths. Local Chromium checks used a simulated backend and passed for reload, a second tab, CSRF recovery, and logout across tabs. Production Vercel deployment and authenticated browser checks are pending.
+The notes below describe a possible future same-origin cookie session. They are **not** what the frontend ships today.
 
 The proposal below is retained for context.
 

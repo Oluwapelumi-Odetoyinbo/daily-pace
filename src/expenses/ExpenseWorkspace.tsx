@@ -12,7 +12,9 @@ import {
 } from './expenseApi'
 import { IncomeOverview } from './IncomeOverview'
 import { IncomeSourceDetails } from './IncomeSourceDetails'
-import { ExpenseIncomeSource } from './ExpenseIncomeSource'
+import { FundingPicker, exceedsFunding } from './FundingPicker'
+import { fundingLabel, recordedFunding, type FundingOption } from './fundingApi'
+import { OpeningFunds } from './OpeningFunds'
 import { readIncomeSource, type ExpenseSource } from './expenseSources'
 import { readRecord, readRecords, recordPath, saveRecord, type FinanceRecord, type RecordDraft, type RecordKind, type RecordPage, type RecordValues } from './recordApi'
 import { readTransactions, type HistoryRecord } from './transactionApi'
@@ -55,10 +57,11 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
   const [formVersion, setFormVersion] = useState(0)
   const [formCurrency, setFormCurrency] = useState<Currency>()
   const [formDate, setFormDate] = useState<string>()
-  const [sourceChoice, setSourceChoice] = useState<ExpenseSource | null>()
+  const [sourceChoice, setSourceChoice] = useState<FundingOption | null>()
+  const [formAmount, setFormAmount] = useState<string>()
   const [linkedSources, setLinkedSources] = useState<Record<string, ExpenseSource>>({})
   const [frozen, setFrozen] = useState<RecordDraft>()
-  const frozenSource = useRef<ExpenseSource | null | undefined>(undefined)
+  const frozenSource = useRef<FundingOption | null | undefined>(undefined)
   const [conflict, setConflict] = useState(false)
   const [loading, setLoading] = useState(false)
   const [pending, setPending] = useState(false)
@@ -173,6 +176,7 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
     dirty.current = false
     setFormCurrency(undefined)
     setFormDate(undefined)
+    setFormAmount(undefined)
     setSourceChoice(undefined)
     setFormVersion(value => value + 1)
   }
@@ -264,10 +268,10 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
       return
     }
     const recordDate = read(kind + 'Date')
-    const selectedSource = sourceChoice === undefined && editor !== 'new' && editor.incomeSourceId
-      ? linkedSources[editor.incomeSourceId] : sourceChoice
-    if (!income && selectedSource && (selectedSource.currency !== currency || selectedSource.incomeDate > recordDate)) {
-      setFieldErrors({ incomesourceid: 'Choose a source in the same currency received on or before the expense date, or choose No source.' })
+    if (!income && sourceChoice && (sourceChoice.currency !== currency
+      || (sourceChoice.effectiveOn && sourceChoice.effectiveOn > recordDate)
+      || (sourceChoice.month && sourceChoice.month !== recordDate.slice(0, 7)))) {
+      setFieldErrors({ incomesourceid: 'Choose funding that matches the expense date and currency, or choose No funding source.' })
       return
     }
     const values: RecordValues = {
@@ -277,8 +281,12 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
     }
     if (income) values.sourceName = read('sourceName') || null
     if (!income && sourceChoice !== undefined) {
-      const sourceId = sourceChoice?.incomeId ?? null
-      if (editor === 'new' || sourceId !== (editor.incomeSourceId ?? null)) values.incomeSourceId = sourceId
+      if (sourceChoice) values[sourceChoice.field] = sourceChoice.id
+      else if (editor !== 'new') {
+        values.incomeSourceId = null
+        values.openingFundsId = null
+        values.budgetId = null
+      }
     }
     if (editor === 'new') {
       frozenSource.current = sourceChoice
@@ -353,9 +361,13 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
   const today = preferences ? calendarToday(preferences.timezone) : undefined
   const sourceCurrency = existing?.currency ?? frozen?.currency ?? formCurrency ?? preferences?.currency
   const sourceDate = formDate ?? initial?.recordDate ?? today ?? ''
-  const sourceId = editor === 'new' && frozen ? frozen.incomeSourceId ?? ''
-    : sourceChoice === undefined ? existing?.incomeSourceId ?? '' : sourceChoice?.incomeId ?? ''
-  const selectedSource = (editor === 'new' && frozen ? frozenSource.current : sourceChoice) ?? linkedSources[sourceId]
+  const originalFunding = existing && recordedFunding(existing.funding, existing.incomeSourceId, existing.currency)
+  const linkedIncome = existing?.incomeSourceId && linkedSources[existing.incomeSourceId]
+  const selectedSource = editor === 'new' && frozen ? frozenSource.current
+    : sourceChoice !== undefined ? sourceChoice
+      : originalFunding && linkedIncome && !existing?.funding ? { ...originalFunding, label: linkedIncome.label } : originalFunding
+  const typedAmount = sourceCurrency && decimalAmountFromInput(formAmount ?? initial?.amount ?? '', sourceCurrency)
+  const overspending = typedAmount && sourceChoice && exceedsFunding(typedAmount, sourceChoice.available)
   const appliedCount = Object.values(filters).filter(Boolean).length
   const maxPage = Math.max(1, Math.ceil(Number(result?.totalCount ?? 0) / Number(result?.pageSize ?? pageSize)))
 
@@ -378,10 +390,10 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
   }
 
   const detailCategory = categories?.find(item => item.id === existing?.category.id)
-  const detailSourceLabel = existing?.incomeSourceId
+  const detailSourceLabel = fundingLabel(existing?.funding) ?? (existing?.incomeSourceId
     ? linkedSources[existing.incomeSourceId]?.label ?? result?.items.find(row => row.id === existing.id && row.kind === existing.kind
       && row.incomeSourceId === existing.incomeSourceId)?.incomeSourceLabel
-    : undefined
+    : undefined)
   const planScreen = !showDetail && (!income || !transactions)
   const incomeScreen = income && !transactions && planScreen
   const expenseScreen = planScreen && !income && !transactions
@@ -468,7 +480,8 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
                 const title = (sourceLabel && sourceLabel.toLowerCase() !== categoryName.toLowerCase() ? sourceLabel : undefined)
                   || expense.description?.trim() || expense.sourceName?.trim() || sourceLabel || categoryName
                 const showsCategory = title.toLowerCase() !== categoryName.toLowerCase()
-                const allocation = expense.incomeSourceId ? expense.incomeSourceLabel ?? linkedSources[expense.incomeSourceId]?.label : undefined
+                const allocation = fundingLabel(expense.funding) ?? (expense.incomeSourceId
+                  ? expense.incomeSourceLabel ?? linkedSources[expense.incomeSourceId]?.label : undefined)
                 const icon = expense.category.icon ?? category?.icon
                 const color = expense.category.color ?? category?.color
                 return (
@@ -480,7 +493,7 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
                       <span className="expense-record-label"><strong>{title}</strong>
                         <span>{showsCategory ? `${categoryName}${expense.category.isArchived ? ' (archived)' : ''} · ` : expense.category.isArchived ? 'Archived category · ' : ''}
                           <time dateTime={expense.recordDate}>{recordDateLabel.format(new Date(`${expense.recordDate}T12:00:00Z`))}</time></span>
-                        {!received && expense.incomeSourceId && <span>{allocation ? `Source: ${allocation}` : 'Linked income source'}</span>}
+                        {!received && (allocation || expense.incomeSourceId) && <span>{allocation ? `Paid from: ${allocation}` : 'Linked income source'}</span>}
                       </span>
                       <strong className="tabular-nums" data-income={received ? true : undefined}>
                         {transactions && <><span className="sr-only">{received ? 'Income ' : 'Expense '}</span><span aria-hidden="true">{received ? '+' : '−'}</span></>}
@@ -522,7 +535,8 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
           )}
           {!categories || !preferences ? <p>{setupError ? 'Settings are unavailable.' : 'Loading settings…'}</p> : (
             <fieldset disabled={fieldsDisabled} className="expense-fields">
-              <label>Amount<input name="amount" inputMode="decimal" autoComplete="off" defaultValue={initial?.amount} required />{fieldError('amount')}</label>
+              <label>Amount<input name="amount" inputMode="decimal" autoComplete="off" defaultValue={initial?.amount}
+                onChange={event => setFormAmount(event.currentTarget.value)} required />{fieldError('amount')}</label>
               <label>Currency
                 {existing ? <input value={existing.currency} readOnly /> : (
                   <select name="currency" defaultValue={frozen?.currency ?? preferences.currency} required
@@ -550,12 +564,16 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
                 <span id={sourceNameHintId} className="text-muted">For example, a gift sender, an employer, or a client.</span>
                 {fieldError('sourceName')}
               </label>}
-              {!income && sourceCurrency && <ExpenseIncomeSource key={sourceCurrency} currency={sourceCurrency} date={sourceDate}
-                selectedId={sourceId} selected={selectedSource}
-                error={fieldError('incomeSourceId')} onSelect={source => {
-                  setSourceChoice(source)
-                  setFieldErrors(current => ({ ...current, incomesourceid: '' }))
-                }} />}
+              {!income && sourceCurrency && <>
+                <FundingPicker key={`${sourceCurrency}:${sourceDate.slice(0, 7)}`} currency={sourceCurrency} date={sourceDate}
+                  value={selectedSource} onChange={source => {
+                    setSourceChoice(source)
+                    dirty.current = true
+                    setFieldErrors(current => ({ ...current, incomesourceid: '', budgetid: '', openingfundsid: '' }))
+                  }} />
+                {fieldError('incomeSourceId')}{fieldError('budgetId')}{fieldError('openingFundsId')}
+                {overspending && <p className="text-muted expense-notes" role="status">This exceeds the remaining funding shown. You can still record the expense.</p>}
+              </>}
               <label>Description (optional)<input name="description" defaultValue={initial?.description ?? ''} maxLength={200} />{fieldError('description')}</label>
               <label className="expense-notes">Notes (optional)<textarea name="notes" defaultValue={initial?.notes ?? ''} maxLength={500} rows={2} />{fieldError('notes')}</label>
             </fieldset>
@@ -573,6 +591,8 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
         </RecordEditor>
         </div>
       )}
+      {incomeScreen && preferences && today && <OpeningFunds active={visible && !showDetail} currency={preferences.currency}
+        today={today} revision={financeRevision} onChange={onRecordChange} />}
     </section>
   )
 }
@@ -626,7 +646,8 @@ function ExpenseDetail({ headingId, record, category, sourceLabel, income = fals
   const receivedFrom = record.sourceName?.trim()
   const showReceived = Boolean(receivedFrom && receivedFrom.toLowerCase() !== title.toLowerCase())
   const PaymentIcon = paymentIcons[record.paymentMethod] ?? Wallet
-  const hasFacts = Boolean((!income && record.incomeSourceId) || showReceived || record.notes?.trim())
+  const paidFrom = !income ? (sourceLabel?.trim() || 'Not assigned') : undefined
+  const hasFacts = Boolean(!income || showReceived || record.notes?.trim())
   return (
     <article className="expense-detail">
       <button className="expense-detail-back" type="button" ref={back} onClick={onBack} aria-label={`Back to ${backLabel}`}>
@@ -652,8 +673,8 @@ function ExpenseDetail({ headingId, record, category, sourceLabel, income = fals
           <span className="expense-detail-pill"><PaymentIcon size={15} aria-hidden="true" /><span className="sr-only">Payment method </span>{paymentMethods[record.paymentMethod] ?? record.paymentMethod}</span>
         </div>
       </div>
-      {hasFacts && <dl className="expense-detail-facts">
-        {!income && record.incomeSourceId && <div><dt>Income source</dt><dd>{sourceLabel ?? 'Linked income source'}</dd></div>}
+      {(hasFacts || paidFrom) && <dl className="expense-detail-facts">
+        {paidFrom && <div><dt>Paid from</dt><dd>{paidFrom}</dd></div>}
         {showReceived && <div><dt>Received from</dt><dd>{receivedFrom}</dd></div>}
         {record.notes?.trim() && <div className="expense-detail-note"><dt>Notes</dt><dd>{record.notes}</dd></div>}
       </dl>}

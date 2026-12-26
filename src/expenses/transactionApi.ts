@@ -3,7 +3,7 @@ import { parseExpense } from './expenseApi'
 import { type FinanceRecord, type RecordKind, type RecordPage } from './recordApi'
 
 export type HistoryRecord = Pick<FinanceRecord,
-  'id' | 'kind' | 'amount' | 'currency' | 'recordDate' | 'description' | 'label' | 'sourceName' | 'incomeSourceId'
+  'id' | 'kind' | 'amount' | 'currency' | 'recordDate' | 'description' | 'label' | 'sourceName' | 'incomeSourceId' | 'funding'
 > & {
   category: FinanceRecord['category'] & { icon?: string; color?: string }
   incomeSourceLabel?: string | null

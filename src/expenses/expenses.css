@@ -248,8 +248,25 @@
   background: var(--dash-paper);
 }
 .expense-fields textarea { resize: vertical; }
+.opening-funds[hidden] { display: none; }
+.opening-funds .expense-records button { grid-template-columns: minmax(0, 1fr) minmax(0, auto); }
+.opening-funds .expense-records button > strong { text-align: end; overflow-wrap: anywhere; }
 .expense-notes { grid-column: 1 / -1; }
 .expense-source-field p { margin-top: .35rem; font-size: .875rem; }
+.expense-pay-from-field { grid-column: 1 / -1; }
+.expense-pay-from-hint {
+  display: block;
+  margin-top: .35rem;
+  color: var(--pace-muted);
+  font-size: .8125rem;
+  font-weight: 400;
+}
+.funding-empty-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65rem 1rem;
+  margin-top: .35rem;
+}
 .expense-records { border-block: 1px solid var(--dash-line); }
 .expense-records li + li { border-top: 1px solid var(--dash-line); }
 .expense-records button {
