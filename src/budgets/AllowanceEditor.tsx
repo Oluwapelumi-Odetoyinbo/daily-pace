@@ -1,4 +1,5 @@
-import { type FormEvent, useEffect, useId, useRef, useState } from 'react'
+import { type FormEvent, useEffect, useRef, useState } from 'react'
+import { ChevronDown } from 'lucide-react'
 import { accountRequest, ApiError } from '../auth/session'
 import { failureMessage } from '../auth/accountFlows'
 import { currencies, decimalAmountFromInput, type Currency } from '../expenses/expenseApi'
@@ -36,7 +37,6 @@ export function AllowanceEditor({ active, currency, timezone, financeRevision, o
   const [draft, setDraft] = useState({ mode: 'none' as AllowanceMode, currency, amount: '', rollover: false })
   const [matchingBudget, setMatchingBudget] = useState<Budget | null>()
   const [budgetError, setBudgetError] = useState('')
-  const settingsTitle = useId()
   const localDate = usePlanDate(active, timezone)
   const dirty = useRef(false)
   const busy = useRef(false)
@@ -144,71 +144,82 @@ export function AllowanceEditor({ active, currency, timezone, financeRevision, o
     ? <span className="auth-error" role="alert">{fieldErrors[name].join(' ')}</span>
     : null
   return (
-    <section className="settings-section allowance-settings" aria-labelledby={settingsTitle}>
-      <h2 id={settingsTitle}>Allowance settings</h2>
-      <p className="text-muted">Set a daily spending limit. With rollover on, unused allowance can carry into the next eligible day.</p>
+    <section className="settings-section allowance-settings" aria-label="Daily allowance">
+      {todayError && <p className="auth-error" role="alert">{todayError}{' '}<button className="auth-text-action" onClick={reload}>Retry today</button></p>}
+      {today && !todayError && <AllowanceTodayHero day={today} />}
       {settingsError && <p className="auth-error" role="alert">{settingsError}{' '}<button className="auth-text-action" onClick={reload}>Retry settings</button></p>}
-      {!settings && !settingsError && (
-        <SkeletonSection label="Loading allowance settings…" className="skeleton-stack">
-          <SkeletonBar width="55%" height=".85rem" />
-          {[0, 1, 2].map(key => (
-            <div key={key}>
-              <SkeletonBar width="28%" height=".75rem" />
-              <SkeletonBar width="100%" height="2.85rem" radius=".85rem" style={{ marginTop: '.4rem' }} />
-            </div>
-          ))}
-          <SkeletonBar width="100%" height="2.85rem" radius=".9rem" />
-        </SkeletonSection>
-      )}
+      {!settings && !settingsError && <AllowanceLoadingSkeleton hero={!today && !todayError} />}
       {settings && <>
-        <p className="text-muted"><strong>Current:</strong> <ConfigurationValue value={settings.current} /></p>
-        {settings.pending && <p className="plan-note"><strong>Scheduled:</strong> <ConfigurationValue value={settings.pending} /></p>}
+        {settings.pending && <p className="plan-note allowance-scheduled"><strong>Scheduled:</strong> <ConfigurationValue value={settings.pending} /></p>}
         <form className="plan-editor" onSubmit={save}>
-          <fieldset className="expense-fields" disabled={pending || Boolean(settingsError)}>
-            <label>Mode<select name="mode" value={draft.mode} onChange={event => changeDraft({ mode: event.target.value as AllowanceMode })}>
-              {Object.entries(allowanceModeLabels).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-            </select>{fieldError('mode')}</label>
+          <fieldset className="allowance-fields" disabled={pending || Boolean(settingsError)}>
+            <div className="allowance-field">
+              <span className="allowance-field-label" id="allowance-mode-label">Mode</span>
+              <div className="allowance-segments" role="radiogroup" aria-labelledby="allowance-mode-label">
+                {(Object.entries(allowanceModeLabels) as [AllowanceMode, string][]).map(([key, label]) => (
+                  <label key={key} className="allowance-segment">
+                    <input type="radio" name="mode" value={key} checked={draft.mode === key}
+                      onChange={() => changeDraft({ mode: key })} />
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </div>
+              {fieldError('mode')}
+            </div>
             {draft.mode !== 'none' && <>
-              <label>Currency<select name="currency" value={draft.currency} onChange={event => changeDraft({ currency: event.target.value as Currency })}>
-                {currencies.map(code => <option key={code}>{code}</option>)}
-              </select>{fieldError('currency')}</label>
-              {draft.mode === 'manual' && <label>Daily amount<input name="dailyAmount" inputMode="decimal" required value={draft.amount}
-                onChange={event => changeDraft({ amount: event.target.value })} />{fieldError('dailyamount')}</label>}
-              <label>Rollover<select name="rolloverSelection" value={draft.rollover ? 'on' : 'off'}
-                onChange={event => changeDraft({ rollover: event.target.value === 'on' })}>
-                <option value="off">Off</option><option value="on">On</option>
-              </select>{fieldError('rolloverenabled')}</label>
+              {draft.mode === 'manual' && <label className="allowance-field">
+                <span className="allowance-field-label">Daily amount</span>
+                <input name="dailyAmount" inputMode="decimal" required value={draft.amount}
+                  onChange={event => changeDraft({ amount: event.target.value })} />
+                {fieldError('dailyamount')}
+              </label>}
+              <div className="allowance-field-row">
+                <label className="allowance-field">
+                  <span className="allowance-field-label">Currency</span>
+                  <select name="currency" value={draft.currency} onChange={event => changeDraft({ currency: event.target.value as Currency })}>
+                    {currencies.map(code => <option key={code}>{code}</option>)}
+                  </select>
+                  {fieldError('currency')}
+                </label>
+                <div className="allowance-field">
+                  <span className="allowance-field-label" id="allowance-rollover-label">Rollover</span>
+                  <label className="allowance-switch-row">
+                    <input className="allowance-switch" type="checkbox" role="switch" name="rolloverEnabled"
+                      aria-labelledby="allowance-rollover-label" checked={draft.rollover}
+                      onChange={event => changeDraft({ rollover: event.target.checked })} />
+                    <span>{draft.rollover ? 'On' : 'Off'}</span>
+                  </label>
+                  {fieldError('rolloverenabled')}
+                </div>
+              </div>
             </>}
           </fieldset>
-          {draft.mode === 'none' && <p className="text-muted">Record spending without a daily limit.</p>}
-          {draft.mode === 'manual' && <p className="text-muted">Set your own daily amount. A matching monthly budget can cap your daily limit.</p>}
-          {draft.mode === 'automatic' && <div className="plan-note">
-            <p>Automatic uses a monthly budget in the same currency. Daily Pace calculates the limit from that budget for the effective date.</p>
-            {budgetError ? <p role="alert">{budgetError}{' '}<button type="button" className="auth-text-action" onClick={reload}>Retry budget check</button></p>
-              : matchingBudget === undefined ? <p role="status">Checking this month’s budget…</p>
-                : matchingBudget ? <p>{planMonth(matchingBudget.month)} · {planMoney(matchingBudget.amount, matchingBudget.currency)} budget</p>
-                  : <p>There’s no active {draft.currency} budget for {localDate && planMonth(localDate)}.</p>}
-            <button className="auth-text-action" type="button" onClick={onOpenBudgets}>Open Budgets</button>
-          </div>}
-          <p className="text-muted">Initial setup can apply today. Later changes usually start the next day in your timezone.</p>
+          {draft.mode === 'none' && <p className="allowance-helper">Record spending without a daily limit.</p>}
+          {draft.mode === 'manual' && <p className="allowance-helper">Your own daily amount. A matching monthly budget can cap it.</p>}
+          {draft.mode === 'automatic' && <p className="allowance-helper">
+            {budgetError ? <span role="alert">{budgetError}{' '}<button type="button" className="auth-text-action" onClick={reload}>Retry budget check</button></span>
+              : matchingBudget === undefined ? <span role="status">Checking this month’s budget…</span>
+                : matchingBudget ? <>From your {planMonth(matchingBudget.month)} budget · {planMoney(matchingBudget.amount, matchingBudget.currency)}</>
+                  : <>No active {draft.currency} budget for {localDate && planMonth(localDate)}.</>}
+            {' '}<button className="auth-text-action" type="button" onClick={onOpenBudgets}>Open Budgets</button>
+          </p>}
           {saveError && <p className="auth-error" role="alert">{saveError}</p>}
           {notice && <p role="status">{notice}</p>}
           <button className="welcome-action welcome-action-primary" disabled={pending || Boolean(settingsError)}>Save allowance</button>
+          <p className="allowance-timing">Changes usually start the next day.</p>
         </form>
       </>}
-      {todayError && <p className="auth-error" role="alert">{todayError}{' '}<button className="auth-text-action" onClick={reload}>Retry today</button></p>}
-      {today && !todayError && <>
-        <div className="plan-note"><strong>Today · {planDate(today.localDate)} · {today.currency}</strong><AllowanceAmounts day={today} /></div>
-        <details onToggle={event => setShowHistory(event.currentTarget.open)}>
-          <summary>Allowance history · Last 7 days</summary>
+      {today && !todayError && (
+        <details className="allowance-history" onToggle={event => setShowHistory(event.currentTarget.open)}>
+          <summary><span>Allowance history · Last 7 days</span><ChevronDown size={18} aria-hidden="true" /></summary>
           {historyError && <p className="auth-error" role="alert">{historyError}{' '}<button className="auth-text-action" onClick={reload}>Retry history</button></p>}
           {!days && !historyError && showHistory && (
             <SkeletonSection label="Loading allowance history…">
               <ul className="allowance-history-list">
                 {[0, 1, 2].map(key => (
-                  <li key={key}>
+                  <li key={key} className="allowance-history-skeleton">
                     <SkeletonBar width="8rem" height=".95rem" radius=".4rem" />
-                    <SkeletonBar width="65%" height=".75rem" style={{ marginTop: '.45rem' }} />
+                    <SkeletonBar width="5rem" height=".95rem" radius=".4rem" />
                   </li>
                 ))}
               </ul>
@@ -216,11 +227,29 @@ export function AllowanceEditor({ active, currency, timezone, financeRevision, o
           )}
           {days?.length === 0 && <p className="text-muted">No allowance history available for this period.</p>}
           {days && days.length > 0 && <ul className="allowance-history-list">{days.map(day => (
-            <li key={day.localDate}><strong>{planDate(day.localDate)}</strong><AllowanceAmounts day={day} /></li>
+            <AllowanceHistoryRow key={day.localDate} day={day} />
           ))}</ul>}
         </details>
-      </>}
+      )}
     </section>
+  )
+}
+
+export function AllowanceLoadingSkeleton({ hero = true }: { hero?: boolean }) {
+  return (
+    <SkeletonSection label="Loading allowance settings…" className="skeleton-stack">
+      {hero && <>
+        <SkeletonBar width="70%" height="2rem" radius=".55rem" />
+        <SkeletonBar width="100%" height=".45rem" />
+        <SkeletonBar width="60%" height=".8rem" />
+      </>}
+      <SkeletonBar width="100%" height="2.85rem" radius=".9rem" />
+      <div className="allowance-field-row">
+        <SkeletonBar width="100%" height="2.85rem" radius=".85rem" />
+        <SkeletonBar width="100%" height="2.85rem" radius=".85rem" />
+      </div>
+      <SkeletonBar width="100%" height="2.85rem" radius=".9rem" />
+    </SkeletonSection>
   )
 }
 
@@ -232,13 +261,70 @@ function ConfigurationValue({ value }: { value: AllowanceConfiguration }) {
   </>
 }
 
-function AllowanceAmounts({ day }: { day: AllowanceDay }) {
+function spentWording(day: AllowanceDay) {
+  return day.budgetId && day.spendingScope !== 'account' ? 'spent from funded budget' : 'spent'
+}
+
+function AllowanceTodayHero({ day }: { day: AllowanceDay }) {
   const over = day.remaining?.startsWith('-')
-  return <dl className="allowance-amounts">
-    <div><dt>Daily allowance</dt><dd>{day.baseAllowance === null ? '—' : planMoney(day.baseAllowance, day.currency)}</dd></div>
-    <div><dt>Carried forward</dt><dd>{day.rolloverAmount === null ? '—' : planMoney(day.rolloverAmount, day.currency)}</dd></div>
-    <div><dt>Effective limit</dt><dd>{day.dailyLimit === null ? 'No limit' : planMoney(day.dailyLimit, day.currency)}</dd></div>
-    <div><dt>{day.budgetId && day.spendingScope !== 'account' ? 'Spent from funded budget' : 'Spent'}</dt><dd>{planMoney(day.spent, day.currency)}</dd></div>
-    <div><dt>Remaining</dt><dd data-over={over || undefined}>{day.remaining === null ? '—' : planMoney(day.remaining, day.currency)}</dd></div>
-  </dl>
+  const limit = day.dailyLimit !== null && Number(day.dailyLimit) > 0 ? Number(day.dailyLimit) : undefined
+  const percent = limit === undefined ? undefined
+    : Math.min(100, Math.max(0, (Number(day.spent) / limit) * 100))
+  const carried = day.rolloverAmount !== null && Number(day.rolloverAmount) !== 0
+  const baseDiffers = day.baseAllowance !== null && day.dailyLimit !== null
+    && Number(day.baseAllowance) !== Number(day.dailyLimit)
+  return (
+    <div className="allowance-today">
+      <p className="allowance-today-figure" data-over={over || undefined}>
+        {day.remaining === null ? 'No daily limit'
+          : over ? `${planMoney(day.remaining.slice(1), day.currency)} over today’s limit`
+            : `${planMoney(day.remaining, day.currency)} remaining today`}
+      </p>
+      {percent !== undefined && (
+        <div className="allowance-progress" role="img"
+          aria-label={`${Math.round(percent)} percent of today's daily allowance used`}>
+          <span style={{ width: `${percent}%` }} />
+        </div>
+      )}
+      <p className="allowance-today-line">
+        {planMoney(day.spent, day.currency)} {spentWording(day)}
+        {day.dailyLimit !== null && <> of {planMoney(day.dailyLimit, day.currency)} limit</>}
+        {' · '}{planDate(day.localDate)}
+      </p>
+      {(carried || baseDiffers) && (
+        <dl className="allowance-today-extra">
+          {carried && <div><dt>Carried forward</dt><dd>{planMoney(day.rolloverAmount!, day.currency)}</dd></div>}
+          {baseDiffers && <>
+            <div><dt>Daily allowance</dt><dd>{planMoney(day.baseAllowance!, day.currency)}</dd></div>
+            <div><dt>Effective limit</dt><dd>{planMoney(day.dailyLimit!, day.currency)}</dd></div>
+          </>}
+        </dl>
+      )}
+    </div>
+  )
+}
+
+function AllowanceHistoryRow({ day }: { day: AllowanceDay }) {
+  const over = day.remaining?.startsWith('-')
+  const carried = day.rolloverAmount !== null && Number(day.rolloverAmount) !== 0
+  const baseDiffers = day.baseAllowance !== null && day.dailyLimit !== null
+    && Number(day.baseAllowance) !== Number(day.dailyLimit)
+  return (
+    <li className="allowance-history-row">
+      <div className="allowance-history-main">
+        <strong>{planDate(day.localDate)}</strong>
+        <span className="allowance-history-remaining" data-over={over || undefined}>
+          {day.remaining === null ? 'No limit'
+            : over ? `${planMoney(day.remaining.slice(1), day.currency)} over`
+              : `${planMoney(day.remaining, day.currency)} left`}
+        </span>
+      </div>
+      <p className="allowance-history-line">
+        {planMoney(day.spent, day.currency)} {spentWording(day)}
+        {day.dailyLimit !== null && <> of {planMoney(day.dailyLimit, day.currency)} limit</>}
+        {carried && <> · {planMoney(day.rolloverAmount!, day.currency)} carried forward</>}
+        {baseDiffers && <> · {planMoney(day.baseAllowance!, day.currency)} allowance</>}
+      </p>
+    </li>
+  )
 }
