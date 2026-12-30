@@ -213,9 +213,9 @@ export function summaryFigures(item: InboxItem) {
   const summary = item.summary
   if (!summary) return []
   return [
-    { label: 'Income', value: money(summary.income, item.currency) },
-    { label: 'Expenses', value: money(summary.expenses, item.currency) },
-    { label: 'Net', value: money(summary.net, item.currency) },
-    { label: 'Savings contributions', value: money(summary.savingsContributions, item.currency) },
+    { label: 'Income', value: money(summary.income, item.currency), negative: false },
+    { label: 'Expenses', value: money(summary.expenses, item.currency), negative: false },
+    { label: 'Net', value: money(summary.net, item.currency), negative: summary.net.startsWith('-') },
+    { label: 'Savings contributions', value: money(summary.savingsContributions, item.currency), negative: false },
   ]
 }

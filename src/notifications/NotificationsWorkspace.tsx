@@ -13,6 +13,9 @@ import {
 } from './notificationsApi'
 import './notifications.css'
 
+export type NotificationAction =
+  | 'add-income' | 'add-expense' | 'home' | 'allowance' | 'budgets' | 'transactions' | 'reminders'
+
 export type NotificationsHeader = {
   title: string
   backLabel: string
@@ -42,7 +45,7 @@ function inboxFailure(failure: unknown) {
 }
 
 export function NotificationsWorkspace({
-  visible, financeRevision, refreshBadge, onOpenSavingsPlan, onOpenReminders,
+  visible, financeRevision, refreshBadge, onOpenSavingsPlan, onOpenReminders, onAction,
   resolveRequest, onHeaderChange,
 }: {
   visible: boolean
@@ -50,6 +53,7 @@ export function NotificationsWorkspace({
   refreshBadge: () => void
   onOpenSavingsPlan: (planId: string) => void
   onOpenReminders: () => void
+  onAction?: (action: NotificationAction) => void
   resolveRequest?: { id: string; nonce: number } | null
   onHeaderChange?: (header: NotificationsHeader | null) => void
 }) {
@@ -316,42 +320,89 @@ export function NotificationsWorkspace({
     else setDetail(item)
   }
 
+  function detailAction(item: InboxItem): { label: string; run: () => void } | null {
+    const go = (label: string, action: NotificationAction) =>
+      onAction ? { label, run: () => onAction(action) } : null
+    switch (item.kind) {
+      case 'income_reminder': return go('Add income', 'add-income')
+      case 'expense_reminder': return go('Add expense', 'add-expense')
+      case 'financial_check_in':
+      case 'streak_milestone': return go('Go to Home', 'home')
+      case 'remaining_balance':
+      case 'daily_approaching':
+      case 'daily_reached':
+      case 'daily_exceeded': return go('View allowance', 'allowance')
+      case 'monthly_approaching':
+      case 'monthly_reached':
+      case 'monthly_exceeded': return go('View budget', 'budgets')
+      case 'end_of_day_summary':
+      case 'weekly_summary': return go('View transactions', 'transactions')
+      case 'personal_upcoming':
+      case 'personal_overdue': return { label: 'View reminders', run: onOpenReminders }
+      default:
+        return isSavingsNotification(item)
+          ? { label: 'View plan', run: () => onOpenSavingsPlan(item.savingsPlanId!) }
+          : null
+    }
+  }
+
   if (detail) {
     const copy = notificationCopy(detail)
     const Icon = familyIcons[notificationFamily(detail.kind)]
     const figures = summaryFigures(detail)
     const time = notificationTime(detail.createdAt)
+    const action = detailAction(detail)
+    const created = new Date(detail.createdAt)
+    const createdDate = Number.isFinite(created.getTime())
+      ? `${created.getFullYear()}-${String(created.getMonth() + 1).padStart(2, '0')}-${String(created.getDate()).padStart(2, '0')}`
+      : ''
+    const periodLine = detail.summary
+      ? detail.summary.from === detail.summary.through
+        ? planDate(detail.summary.from)
+        : `${planDate(detail.summary.from)} – ${planDate(detail.summary.through)}`
+      : detail.periodDate && detail.periodDate !== createdDate
+        ? `For ${planDate(detail.periodDate)}`
+        : ''
     return (
       <section className="notifications-workspace" aria-label="Notification detail">
         <article className="notification-detail-card">
-          <span className="notification-icon" aria-hidden="true"><Icon size={22} /></span>
-          <p className="notification-detail-body">{copy.body}</p>
+          <div className="notification-detail-head">
+            <span className="notification-icon" aria-hidden="true"><Icon size={20} /></span>
+            <strong>{copy.title}</strong>
+            <time dateTime={detail.createdAt} title={time.title}>{time.label}</time>
+          </div>
+          {figures.length === 0 && <p className="notification-detail-body">{copy.body}</p>}
           <p className="notification-detail-meta">
-            <time dateTime={detail.createdAt} title={time.title}>{time.title}</time>
-            {detail.periodDate && <> · {planDate(detail.periodDate)}</>}
+            <time dateTime={detail.createdAt}>{time.title}</time>
+            {periodLine && <> · {periodLine}</>}
           </p>
           {figures.length > 0 && (
             <dl className="notification-figures">
               {figures.map(figure => (
-                <div key={figure.label}><dt>{figure.label}</dt><dd>{figure.value}</dd></div>
+                <div key={figure.label}>
+                  <dt>{figure.label}</dt>
+                  <dd data-over={figure.negative || undefined}>{figure.value}</dd>
+                </div>
               ))}
             </dl>
           )}
-          {isSavingsNotification(detail) && (
-            <button type="button" className="notification-action"
-              onClick={() => onOpenSavingsPlan(detail.savingsPlanId!)}>
-              Open savings plan
-            </button>
-          )}
-          {isPersonalNotification(detail) && (
-            <button type="button" className="notification-action" onClick={onOpenReminders}>
-              Open reminders
-            </button>
-          )}
-          {!detail.readAt && (
-            <button type="button" className="notification-action" onClick={() => void markRead(detail)}>
-              Mark read
-            </button>
+          {(action || !detail.readAt) && (
+            <div className="notification-detail-actions">
+              {action && (
+                <button type="button" className="notification-action" onClick={() => {
+                  void markRead(detail)
+                  action.run()
+                }}>
+                  {action.label}
+                </button>
+              )}
+              {!detail.readAt && (
+                <button type="button" className="auth-text-action"
+                  onClick={() => void markRead(detail)}>
+                  Mark read
+                </button>
+              )}
+            </div>
           )}
         </article>
         {message && <p className="auth-error" role="alert">{message}</p>}

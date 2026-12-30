@@ -188,48 +188,87 @@
 
 .notification-detail-card {
   display: grid;
-  justify-items: start;
-  gap: .85rem;
-  padding: 1.25rem;
+  gap: .6rem;
+  padding: 1rem;
   border: 1px solid var(--dash-line, var(--pace-border));
   border-radius: var(--radius-card, 1.5rem);
   background: var(--pace-surface);
 }
 
+.notification-detail-head {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+}
+
+.notification-detail-head strong {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.notification-detail-head time {
+  flex: none;
+  color: var(--pace-muted);
+  font-size: .78rem;
+  font-variant-numeric: tabular-nums;
+}
+
 .notification-detail-body {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: .95rem;
   line-height: 1.45;
 }
 
 .notification-detail-meta {
   margin: 0;
   color: var(--pace-muted);
-  font-size: .875rem;
+  font-size: .85rem;
 }
 
 .notification-figures {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: .85rem 1rem;
-  width: 100%;
-  margin: 0;
-  padding-top: .85rem;
+  gap: 0;
+  margin: .25rem 0 0;
+  padding-top: .35rem;
+  border-top: 1px solid var(--dash-line, var(--pace-border));
+}
+
+.notification-figures > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-block: .45rem;
+}
+
+.notification-figures > div + div {
   border-top: 1px solid var(--dash-line, var(--pace-border));
 }
 
 .notification-figures dt {
   color: var(--pace-muted);
-  font-size: .8rem;
-  font-weight: 700;
+  font-size: .875rem;
 }
 
 .notification-figures dd {
-  margin: .15rem 0 0;
-  font-size: 1.1rem;
-  font-weight: 750;
+  margin: 0;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.notification-figures dd[data-over] {
+  color: light-dark(#a12623, #ffada2);
+}
+
+.notification-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .75rem;
+  margin-top: .35rem;
 }
 
 .notification-action {

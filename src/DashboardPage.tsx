@@ -16,7 +16,7 @@ import { BudgetWorkspace } from './budgets/BudgetWorkspace'
 import { DashboardMenu, type MenuSection } from './DashboardMenu'
 import { ExpenseCategoryCard, QuickActionsCard, SpendingStreakCard } from './DashboardQuickCards'
 import { SavingsWorkspace, type SavingsHeader } from './savings/SavingsWorkspace'
-import { NotificationsWorkspace, type NotificationsHeader } from './notifications/NotificationsWorkspace'
+import { NotificationsWorkspace, type NotificationAction, type NotificationsHeader } from './notifications/NotificationsWorkspace'
 import { readUnreadBadge, type UnreadBadge } from './notifications/notificationsApi'
 
 const categories = { Food: Utensils, Transport: Car, Gifts: Gift, Health: Heart, Groceries: ShoppingCart, 'Airtime & Data': Wifi, Other: CreditCard }
@@ -324,6 +324,18 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
     selectSection('Allowance')
   }
 
+  function notificationAction(action: NotificationAction) {
+    switch (action) {
+      case 'add-income': requestLiveIncome(); break
+      case 'add-expense': requestLiveExpense(); break
+      case 'home': selectSection('Home'); break
+      case 'allowance': editAllowance('Home'); break
+      case 'budgets': selectSection('Budgets'); break
+      case 'transactions': selectSection('Transactions'); break
+      case 'reminders': selectSection('Reminders'); break
+    }
+  }
+
   function openAccount(next: ProfileSection) {
     if (next === 'Account' && section !== 'Profile') profileReturnRef.current = section
     if (next !== 'Account') settingsReturnRef.current = section
@@ -592,6 +604,7 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
           financeRevision={financeRevision} refreshBadge={refreshBadge}
           onOpenSavingsPlan={openSavingsPlan}
           onOpenReminders={() => selectSection('Reminders')}
+          onAction={notificationAction}
           resolveRequest={notificationResolveRequest}
           onHeaderChange={setInboxHeader} />}
         {section === 'Inbox' && !profile && <section className="dash-expenses">
