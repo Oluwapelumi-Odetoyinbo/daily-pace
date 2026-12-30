@@ -1,0 +1,310 @@
+.notifications-workspace {
+  display: grid;
+  gap: 1rem;
+  width: min(100%, 44rem);
+  margin-inline: auto;
+  padding: 1rem var(--dash-gutter, 1rem) 2rem;
+}
+
+.notification-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .3rem;
+  padding: .3rem;
+  border-radius: 1rem;
+  background: var(--dash-soft, color-mix(in srgb, var(--pace-primary) 23%, var(--pace-surface)));
+}
+
+.notification-tabs button {
+  min-height: 2.5rem;
+  border: 0;
+  border-radius: .75rem;
+  background: transparent;
+  color: var(--pace-muted);
+  font: inherit;
+  font-size: .875rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.notification-tabs button[data-selected] {
+  background: var(--pace-primary);
+  color: #163300;
+}
+
+.notification-tabs button:focus-visible,
+.notification-row:focus-visible,
+.notification-load-more:focus-visible,
+.notification-action:focus-visible {
+  outline: 2px solid var(--pace-leaf);
+  outline-offset: 2px;
+}
+
+.notification-list-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.notification-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--dash-line, var(--pace-border));
+  border-radius: var(--radius-card, 1.5rem);
+  background: var(--pace-surface);
+  overflow: hidden;
+}
+
+.notification-list li + li {
+  border-top: 1px solid var(--dash-line, var(--pace-border));
+}
+
+.notification-row {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  width: 100%;
+  min-height: 4.25rem;
+  padding: .8rem 1rem;
+  border: 0;
+  background: transparent;
+  color: var(--pace-ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.notification-row:hover {
+  background: var(--dash-soft, color-mix(in srgb, var(--pace-primary) 23%, var(--pace-surface)));
+}
+
+.notification-icon {
+  display: grid;
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--dash-soft, color-mix(in srgb, var(--pace-primary) 23%, var(--pace-surface)));
+  color: var(--pace-leaf);
+}
+
+.notification-row-copy {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: .15rem;
+}
+
+.notification-row-copy strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.notification-row[data-unread] .notification-row-copy strong {
+  font-weight: 800;
+}
+
+.notification-row-copy span {
+  color: var(--pace-muted);
+  font-size: .875rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.notification-row-meta {
+  display: grid;
+  flex: none;
+  justify-items: end;
+  gap: .35rem;
+  color: var(--pace-muted);
+  font-size: .78rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.notification-unread-dot {
+  width: .55rem;
+  height: .55rem;
+  border-radius: 50%;
+  background: var(--pace-leaf);
+}
+
+.notification-load-more {
+  min-height: 2.85rem;
+  border: 1px solid var(--dash-line, var(--pace-border));
+  border-radius: .9rem;
+  background: var(--pace-surface);
+  color: var(--pace-ink);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.notification-load-more:disabled {
+  opacity: .6;
+  cursor: default;
+}
+
+.notification-empty {
+  display: grid;
+  justify-items: center;
+  gap: .35rem;
+  padding: 2.5rem 1rem;
+  border: 1px solid var(--dash-line, var(--pace-border));
+  border-radius: var(--radius-card, 1.5rem);
+  background: var(--pace-surface);
+  color: var(--pace-muted);
+  text-align: center;
+}
+
+.notification-empty p {
+  margin: 0;
+}
+
+.notification-empty strong {
+  color: var(--pace-ink);
+}
+
+.notification-skeleton {
+  display: grid;
+  gap: .25rem;
+  padding: .5rem 1rem;
+  border: 1px solid var(--dash-line, var(--pace-border));
+  border-radius: var(--radius-card, 1.5rem);
+  background: var(--pace-surface);
+}
+
+.notification-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: .85rem;
+  min-height: 4.25rem;
+}
+
+.notification-skeleton-row > div {
+  flex: 1;
+}
+
+.notification-detail-card {
+  display: grid;
+  justify-items: start;
+  gap: .85rem;
+  padding: 1.25rem;
+  border: 1px solid var(--dash-line, var(--pace-border));
+  border-radius: var(--radius-card, 1.5rem);
+  background: var(--pace-surface);
+}
+
+.notification-detail-body {
+  margin: 0;
+  font-size: 1.05rem;
+  line-height: 1.45;
+}
+
+.notification-detail-meta {
+  margin: 0;
+  color: var(--pace-muted);
+  font-size: .875rem;
+}
+
+.notification-figures {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: .85rem 1rem;
+  width: 100%;
+  margin: 0;
+  padding-top: .85rem;
+  border-top: 1px solid var(--dash-line, var(--pace-border));
+}
+
+.notification-figures dt {
+  color: var(--pace-muted);
+  font-size: .8rem;
+  font-weight: 700;
+}
+
+.notification-figures dd {
+  margin: .15rem 0 0;
+  font-size: 1.1rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.notification-action {
+  min-height: 2.85rem;
+  padding-inline: 1.1rem;
+  border: 0;
+  border-radius: .9rem;
+  background: var(--pace-primary);
+  color: #163300;
+  font: inherit;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+/* Header bell (rendered by DashboardMenu when signed in). */
+.dash-menu-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: .5rem;
+  margin-inline-start: auto;
+}
+
+.dash-bell {
+  position: relative;
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  place-items: center;
+  border: 1px solid var(--dash-line, var(--pace-border));
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.dash-bell:hover {
+  background: var(--dash-soft, color-mix(in srgb, var(--pace-primary) 23%, var(--pace-surface)));
+}
+
+.dash-bell:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.pace-dashboard[data-home] .dash-bell {
+  color: #f2faed;
+  border-color: rgb(255 255 255 / 28%);
+}
+
+.pace-dashboard[data-home] .dash-bell:hover {
+  background: rgb(255 255 255 / 10%);
+}
+
+.dash-bell-badge {
+  position: absolute;
+  inset-block-start: -.3rem;
+  inset-inline-end: -.3rem;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding-inline: .3rem;
+  border-radius: 999px;
+  background: #c0392b;
+  color: #fff;
+  font-size: .7rem;
+  font-weight: 800;
+  line-height: 1.25rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notification-row,
+  .notification-tabs button {
+    transition: none;
+  }
+}

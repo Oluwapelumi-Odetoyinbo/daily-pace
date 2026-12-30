@@ -182,9 +182,11 @@ function ProgressBar({ plan }: { plan: SavingsPlan }) {
   )
 }
 
-export function SavingsWorkspace({ visible, entryRequest, onHeaderChange }: {
+export function SavingsWorkspace({ visible, entryRequest, planRequest, onHeaderChange }: {
   visible: boolean
   entryRequest: number
+  /** Open a specific plan (e.g. from a notification); nonce makes repeats distinct. */
+  planRequest?: { id: string; nonce: number } | null
   onHeaderChange?: (header: SavingsHeader) => void
 }) {
   const [screen, setScreen] = useState<Screen>({ name: 'chooser' })
@@ -204,6 +206,27 @@ export function SavingsWorkspace({ visible, entryRequest, onHeaderChange }: {
       setScreen({ name: 'chooser' })
     }
   }, [entryRequest])
+
+  const lastPlanRequest = useRef(0)
+  const [planEntryError, setPlanEntryError] = useState('')
+  useEffect(() => {
+    if (!planRequest || planRequest.nonce === lastPlanRequest.current) return
+    lastPlanRequest.current = planRequest.nonce
+    const controller = new AbortController()
+    setPlanEntryError('')
+    readSavingsPlan(planRequest.id, controller.signal)
+      .then(plan => {
+        if (controller.signal.aborted) return
+        setDetailPlanName(plan.name)
+        setScreen({ name: 'detail', kind: savingsKindOf(plan.type) ?? 'general', planId: plan.id })
+      })
+      .catch(failure => {
+        if (!controller.signal.aborted) {
+          setPlanEntryError(savingsFailure(failure, 'That savings plan could not be opened.'))
+        }
+      })
+    return () => controller.abort()
+  }, [planRequest])
 
   // Report the shell header for the current screen. The back handler is
   // rebuilt whenever the screen changes, so it never points at a stale
@@ -259,6 +282,7 @@ export function SavingsWorkspace({ visible, entryRequest, onHeaderChange }: {
           </button>
         </p>
       )}
+      {planEntryError && <p className="auth-error savings-notice" role="alert">{planEntryError}</p>}
       {screen.name === 'chooser' && (
         <SavingsChooser onChoose={kind => setScreen({ name: 'category', kind })} />
       )}

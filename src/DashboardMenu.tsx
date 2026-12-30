@@ -1,5 +1,5 @@
 import { Bell, ChartColumn, ChevronLeft, ChevronRight, CreditCard, Gauge, Landmark, Menu, PiggyBank, Plus, ShieldCheck, SlidersHorizontal, Tags, UserRound, Wallet, X } from 'lucide-react'
-import { useEffect, useId, useRef } from 'react'
+import { useEffect, useId, useRef, type ReactNode } from 'react'
 
 const groups = [
   { label: 'Money', items: [
@@ -9,6 +9,7 @@ const groups = [
     { label: 'Financial categories', section: 'Categories', icon: Tags },
   ] },
   { label: 'Planning', items: [
+    { label: 'Notifications', section: 'Inbox', icon: Bell },
     { label: 'Budgets', section: 'Budgets', icon: Landmark },
     { label: 'Daily allowance', section: 'Allowance', icon: Wallet },
     { label: 'Reminders', section: 'Reminders', icon: Bell },
@@ -34,11 +35,11 @@ const addItems = [
   { label: 'Create savings plan', section: 'Savings', icon: PiggyBank },
 ] as const
 
-export function DashboardMenu({ active, onSelect, add = false, title, homeHeader = false, onBack, backLabel = 'Back to Home' }: {
+export function DashboardMenu({ active, onSelect, add = false, title, homeHeader = false, onBack, backLabel = 'Back to Home', bell }: {
   active?: string; onSelect: (section: MenuSection) => void; add?: boolean; title?: string; homeHeader?: boolean
-  onBack?: () => void; backLabel?: string
+  onBack?: () => void; backLabel?: string; bell?: ReactNode
 }) {
-  return add ? <AddMenu onSelect={onSelect} /> : <NavigationDrawer active={active} onSelect={onSelect} title={title} homeHeader={homeHeader} onBack={onBack} backLabel={backLabel} />
+  return add ? <AddMenu onSelect={onSelect} /> : <NavigationDrawer active={active} onSelect={onSelect} title={title} homeHeader={homeHeader} onBack={onBack} backLabel={backLabel} bell={bell} />
 }
 
 function AddMenu({ onSelect }: { onSelect: (section: MenuSection) => void }) {
@@ -77,8 +78,8 @@ function AddMenu({ onSelect }: { onSelect: (section: MenuSection) => void }) {
   )
 }
 
-function NavigationDrawer({ active, onSelect, title, homeHeader, onBack, backLabel }: {
-  active?: string; onSelect: (section: MenuSection) => void; title?: string; homeHeader?: boolean; onBack?: () => void; backLabel: string
+function NavigationDrawer({ active, onSelect, title, homeHeader, onBack, backLabel, bell }: {
+  active?: string; onSelect: (section: MenuSection) => void; title?: string; homeHeader?: boolean; onBack?: () => void; backLabel: string; bell?: ReactNode
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -87,9 +88,12 @@ function NavigationDrawer({ active, onSelect, title, homeHeader, onBack, backLab
       <div className="dash-menu-inner">
         {onBack && <button className="dash-header-back" type="button" aria-label={backLabel} onClick={onBack}><ChevronLeft size={22} aria-hidden="true" /></button>}
         {title && <h1 className="dash-page-title" id="dash-page-title">{title}</h1>}
-        <button className="dash-menu-toggle" type="button" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
-          <Menu size={22} aria-hidden="true" /><span className="dash-menu-label">Menu</span>
-        </button>
+        <div className="dash-menu-actions">
+          {bell}
+          <button className="dash-menu-toggle" type="button" aria-haspopup="dialog" onClick={() => dialog.current?.showModal()}>
+            <Menu size={22} aria-hidden="true" /><span className="dash-menu-label">Menu</span>
+          </button>
+        </div>
       </div>
       <dialog className="dash-menu-drawer" ref={dialog} aria-labelledby={titleId}>
         <div className="dash-drawer-heading">

@@ -53,7 +53,7 @@
 .dash-menu-header-balanced { border-bottom-color: transparent; background: transparent; }
 .dash-menu-header-balanced .dash-menu-inner {
   display: grid;
-  grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
+  grid-template-columns: 2.75rem minmax(0, 1fr) auto;
 }
 .dash-menu-header-balanced .dash-page-title { text-align: center; font-size: 1.2rem; }
 .dash-header-back,

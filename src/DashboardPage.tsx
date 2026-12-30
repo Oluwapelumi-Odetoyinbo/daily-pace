@@ -4,7 +4,7 @@ import {
   PieChart, Plus, ShieldCheck, Smartphone, Gift, Heart, ShoppingCart, Trash2, UserRound, Utensils, Wallet, Wifi, X,
   type LucideIcon,
 } from 'lucide-react'
-import { Fragment, type FormEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { Fragment, type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import './dashboard.css'
 import { type AccountProfile } from './auth/session'
@@ -16,6 +16,8 @@ import { BudgetWorkspace } from './budgets/BudgetWorkspace'
 import { DashboardMenu, type MenuSection } from './DashboardMenu'
 import { ExpenseCategoryCard, QuickActionsCard, SpendingStreakCard } from './DashboardQuickCards'
 import { SavingsWorkspace, type SavingsHeader } from './savings/SavingsWorkspace'
+import { NotificationsWorkspace, type NotificationsHeader } from './notifications/NotificationsWorkspace'
+import { readUnreadBadge, type UnreadBadge } from './notifications/notificationsApi'
 
 const categories = { Food: Utensils, Transport: Car, Gifts: Gift, Health: Heart, Groceries: ShoppingCart, 'Airtime & Data': Wifi, Other: CreditCard }
 type Category = keyof typeof categories
@@ -71,8 +73,9 @@ const mobileTabs = [
 type Section = typeof sections[number]['label'] | Exclude<MenuSection, 'Preferences' | 'Notifications' | 'Security'>
 const dashboardViews: Section[] = [
   'Home', 'Expenses', 'Income', 'Transactions', 'Budgets', 'Allowance', 'Profile', 'Insights',
-  'Reminders', 'Savings', 'Pace Score', 'Categories',
+  'Reminders', 'Savings', 'Pace Score', 'Categories', 'Inbox',
 ]
+const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 const profilePanels: ProfileSection[] = ['Account', 'Preferences', 'Notifications', 'Security']
 
 function parseDashboardView(value: string | null): Section {
@@ -127,6 +130,16 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
   const [liveIncomeRequest, setLiveIncomeRequest] = useState<{ categoryId?: string }>()
   const [savingsEntryRequest, setSavingsEntryRequest] = useState(0)
   const [savingsHeader, setSavingsHeader] = useState<SavingsHeader | null>(null)
+  const [badge, setBadge] = useState<UnreadBadge>({ count: 0, capped: false })
+  const [inboxHeader, setInboxHeader] = useState<NotificationsHeader | null>(null)
+  const [savingsPlanRequest, setSavingsPlanRequest] = useState<{ id: string; nonce: number } | null>(null)
+  const [notificationResolveRequest, setNotificationResolveRequest] = useState<{ id: string; nonce: number } | null>(null)
+  // Deep-link targets arrive as query params (see main.tsx entry routes) and
+  // are consumed once; ordinary navigation drops them from the URL.
+  const [initialTarget] = useState(() => ({
+    notification: searchParams.get('notification'),
+    plan: searchParams.get('plan'),
+  }))
   const [theme, setTheme] = useState<'light' | 'dark'>(() => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [selectedCategory, setSelectedCategory] = useState<Category>()
@@ -228,6 +241,82 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
 
   function refreshFinance() {
     setFinanceRevision(value => value + 1)
+  }
+
+  // Unread badge: coalesced refreshes, last good count kept on failure,
+  // exponential backoff for the background tick. Never blocks mutations.
+  const badgeInFlight = useRef(false)
+  const badgeQueued = useRef(false)
+  const badgeFailures = useRef(0)
+  const badgeNextRetryAt = useRef(0)
+  const refreshBadge = useCallback(() => {
+    if (!profile) return
+    if (badgeInFlight.current) {
+      badgeQueued.current = true
+      return
+    }
+    badgeInFlight.current = true
+    readUnreadBadge()
+      .then(next => {
+        badgeFailures.current = 0
+        badgeNextRetryAt.current = 0
+        setBadge(next)
+      })
+      .catch(() => {
+        badgeFailures.current += 1
+        badgeNextRetryAt.current = Date.now()
+          + Math.min(300_000, 60_000 * 2 ** (badgeFailures.current - 1))
+      })
+      .finally(() => {
+        badgeInFlight.current = false
+        if (badgeQueued.current) {
+          badgeQueued.current = false
+          refreshBadge()
+        }
+      })
+  }, [profile])
+
+  useEffect(() => { refreshBadge() }, [refreshBadge])
+
+  const badgeFinanceRevision = useRef(financeRevision)
+  useEffect(() => {
+    if (financeRevision === badgeFinanceRevision.current) return
+    badgeFinanceRevision.current = financeRevision
+    refreshBadge()
+  }, [financeRevision, refreshBadge])
+
+  useEffect(() => {
+    if (!profile) return
+    const refresh = () => {
+      if (document.visibilityState !== 'visible' || !navigator.onLine) return
+      if (Date.now() < badgeNextRetryAt.current) return
+      refreshBadge()
+    }
+    const timer = window.setInterval(refresh, 60_000)
+    window.addEventListener('focus', refresh)
+    window.addEventListener('online', refresh)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('focus', refresh)
+      window.removeEventListener('online', refresh)
+    }
+  }, [profile, refreshBadge])
+
+  useEffect(() => {
+    if (!profile) return
+    if (initialTarget.notification && uuidPattern.test(initialTarget.notification)) {
+      setNotificationResolveRequest({ id: initialTarget.notification, nonce: 1 })
+    }
+    if (initialTarget.plan && uuidPattern.test(initialTarget.plan)) {
+      setSavingsPlanRequest({ id: initialTarget.plan, nonce: 1 })
+    }
+    // Consume the deep-link target once on arrival.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile])
+
+  function openSavingsPlan(planId: string) {
+    setSavingsPlanRequest({ id: planId, nonce: Date.now() })
+    selectSection('Savings')
   }
 
   function editAllowance(from: 'Home' | 'Budgets') {
@@ -339,11 +428,26 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
   // Signed-in Savings screens drive the shell header themselves (title +
   // one-step-up back); demo/no-profile Savings keeps the default header.
   const savingsShellHeader = section === 'Savings' && profile ? savingsHeader : null
+  const inboxShellHeader = section === 'Inbox' && profile ? inboxHeader : null
   const heading = savingsShellHeader ? savingsShellHeader.title
+    : inboxShellHeader ? inboxShellHeader.title
     : section === 'Home' ? `${greeting}, ${homeName}.`
     : section === 'Profile' ? profile ? accountTitle : 'Profile'
       : section === 'Allowance' ? 'Daily allowance'
+        : section === 'Inbox' ? 'Notifications'
         : section === 'Categories' ? 'Financial categories' : section === 'Insights' ? 'Analytics' : section
+  const badgeLabel = badge.capped || badge.count >= 100 ? '99+' : String(badge.count)
+  const bell = profile ? (
+    <button type="button" className="dash-bell"
+      aria-label={badge.count === 0
+        ? 'Notifications'
+        : `Notifications, ${badge.capped || badge.count >= 100 ? '99 or more' : badge.count} unread`}
+      aria-current={section === 'Inbox' ? 'page' : undefined}
+      onClick={() => { refreshBadge(); selectSection('Inbox') }}>
+      <Bell size={20} aria-hidden="true" />
+      {badge.count > 0 && <span className="dash-bell-badge" aria-hidden="true">{badgeLabel}</span>}
+    </button>
+  ) : undefined
   const addMenu = <DashboardMenu add onSelect={next => {
     if (next === 'Expenses') openDialog('expense')
     else if (next === 'Income') requestLiveIncome()
@@ -376,12 +480,14 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
         </button>
       </nav>}
       <main className="dash-main" tabIndex={-1} ref={main}>
-        <DashboardMenu title={heading} homeHeader={section === 'Home'}
-          onBack={savingsShellHeader?.onBack
+        <DashboardMenu title={heading} homeHeader={section === 'Home'} bell={bell}
+          onBack={savingsShellHeader?.onBack ?? inboxShellHeader?.onBack
             ?? (section === 'Savings' || (profile && section !== 'Home') ? backFromScreen : undefined)}
           backLabel={savingsShellHeader
             ? savingsShellHeader.backLabel
-            : `Back to ${backDestination === 'Profile' ? 'My Profile' : backDestination}`}
+            : inboxShellHeader
+              ? inboxShellHeader.backLabel
+              : `Back to ${backDestination === 'Profile' ? 'My Profile' : backDestination}`}
           active={section === 'Profile' && profileSection !== 'Account' ? profileSection : section} onSelect={next => {
           if (next === 'Categories' && profile) navigate('/categories')
           else if (next === 'Profile' || next === 'Preferences' || next === 'Notifications' || next === 'Security') openAccount(next === 'Profile' ? 'Account' : next)
@@ -482,7 +588,17 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
           <button className="auth-text-action" type="button" onClick={() => navigate('/login')}>Log in</button>
         </section>}
         {section === 'Reminders' && <section className="dash-expenses"><p className="text-muted">Creating reminders is coming soon.</p></section>}
-        {profile && <SavingsWorkspace visible={section === 'Savings'} entryRequest={savingsEntryRequest} onHeaderChange={setSavingsHeader} />}
+        {profile && <NotificationsWorkspace visible={section === 'Inbox'}
+          financeRevision={financeRevision} refreshBadge={refreshBadge}
+          onOpenSavingsPlan={openSavingsPlan}
+          onOpenReminders={() => selectSection('Reminders')}
+          resolveRequest={notificationResolveRequest}
+          onHeaderChange={setInboxHeader} />}
+        {section === 'Inbox' && !profile && <section className="dash-expenses">
+          <p className="text-muted">Sign in to see your notifications.</p>
+          <button className="auth-text-action" type="button" onClick={() => navigate('/login')}>Log in</button>
+        </section>}
+        {profile && <SavingsWorkspace visible={section === 'Savings'} entryRequest={savingsEntryRequest} planRequest={savingsPlanRequest} onHeaderChange={setSavingsHeader} />}
         {section === 'Savings' && !profile && <section className="dash-expenses">
           <p className="text-muted">Sign in to create and track savings plans.</p>
           <button className="auth-text-action" type="button" onClick={() => navigate('/login')}>Log in</button>
@@ -601,7 +717,7 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
             }}
           />
         )}
-        {!profile && section !== 'Home' && section !== 'Profile' && section !== 'Savings' && <p className="dash-demo">Demo dashboard · Sample data for this visit</p>}
+        {!profile && section !== 'Home' && section !== 'Profile' && section !== 'Savings' && section !== 'Inbox' && <p className="dash-demo">Demo dashboard · Sample data for this visit</p>}
       </main>
       <dialog ref={modal} className="dash-dialog" aria-labelledby="dash-dialog-title" onClose={() => setDialog(null)}>
         <div className="dash-section-heading">
