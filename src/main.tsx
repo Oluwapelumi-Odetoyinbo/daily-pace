@@ -82,7 +82,7 @@ createRoot(document.getElementById('root')!).render(
         <Route path="/categories" element={<ProtectedPage render={profile => <CategoryPage accountId={profile.id} />} />} />
         <Route path="/notifications/:id" element={<ProtectedPage render={() => <DeepLinkRoute view="Inbox" param="notification" />} />} />
         <Route path="/savings/plans/:id" element={<ProtectedPage render={() => <DeepLinkRoute view="Savings" param="plan" />} />} />
-        <Route path="/reminders/:id" element={<ProtectedPage render={() => <DeepLinkRoute view="Reminders" />} />} />
+        <Route path="/reminders/:id" element={<ProtectedPage render={() => <DeepLinkRoute view="Reminders" param="reminder" />} />} />
         <Route path="/notifications" element={<ProtectedPage render={() => <Navigate to="/dashboard?view=Inbox" replace />} />} />
         <Route path="/demo/dashboard" element={<DashboardPage />} />
         <Route path="*" element={<PendingPage title="Page not found" message="Return to the Daily Pace welcome page." />} />

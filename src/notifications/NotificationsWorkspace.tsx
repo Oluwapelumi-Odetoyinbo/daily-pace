@@ -52,7 +52,7 @@ export function NotificationsWorkspace({
   financeRevision: number
   refreshBadge: () => void
   onOpenSavingsPlan: (planId: string) => void
-  onOpenReminders: () => void
+  onOpenReminders: (reminderId?: string) => void
   onAction?: (action: NotificationAction) => void
   resolveRequest?: { id: string; nonce: number } | null
   onHeaderChange?: (header: NotificationsHeader | null) => void
@@ -316,7 +316,7 @@ export function NotificationsWorkspace({
   function openItem(item: InboxItem) {
     void markRead(item)
     if (isSavingsNotification(item)) onOpenSavingsPlan(item.savingsPlanId!)
-    else if (isPersonalNotification(item)) onOpenReminders()
+    else if (isPersonalNotification(item)) onOpenReminders(item.reminderId ?? undefined)
     else setDetail(item)
   }
 
@@ -338,7 +338,11 @@ export function NotificationsWorkspace({
       case 'end_of_day_summary':
       case 'weekly_summary': return go('View transactions', 'transactions')
       case 'personal_upcoming':
-      case 'personal_overdue': return { label: 'View reminders', run: onOpenReminders }
+      case 'personal_overdue':
+        return {
+          label: item.reminderId ? 'View reminder' : 'View reminders',
+          run: () => onOpenReminders(item.reminderId ?? undefined),
+        }
       default:
         return isSavingsNotification(item)
           ? { label: 'View plan', run: () => onOpenSavingsPlan(item.savingsPlanId!) }

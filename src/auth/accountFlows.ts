@@ -17,7 +17,7 @@ export function failureMessage(error: unknown, invalid = 'Check the details and 
   if (error instanceof ApiError) {
     if (error.status === 400) {
       const fields = Object.values(error.fields).flat().filter(message => typeof message === 'string')
-      return fields.join(' ') || invalid
+      return fields.join(' ') || error.detail || invalid
     }
     if (error.status === 409) return conflict
     if (error.status === 429) return 'Too many attempts. Wait before trying again.'

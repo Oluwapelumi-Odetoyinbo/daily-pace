@@ -13,7 +13,12 @@ export type AccountProfile = {
 }
 
 export class ApiError extends Error {
-  constructor(readonly status: number, readonly retryAfter: string | null, readonly fields: Record<string, string[]> = {}) {
+  constructor(
+    readonly status: number,
+    readonly retryAfter: string | null,
+    readonly fields: Record<string, string[]> = {},
+    readonly detail: string | null = null,
+  ) {
     super(`Daily Pace API returned HTTP ${status}`)
   }
 }
@@ -61,7 +66,14 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
         if (Array.isArray(messages)) fields[field] = messages.filter(message => typeof message === 'string')
       }
     }
-    throw new ApiError(response.status, retryAfter, fields)
+    // Some endpoints return a plain message (JSON string or ProblemDetails
+    // detail) instead of field errors; keep it for display.
+    const detail = typeof problem === 'string' && problem.trim()
+      ? problem.trim()
+      : typeof problem?.detail === 'string' && problem.detail.trim()
+        ? problem.detail.trim()
+        : null
+    throw new ApiError(response.status, retryAfter, fields, detail)
   }
   if (response.status === 204) return undefined as T
   if (options.image && response.headers.get('Content-Type')?.startsWith('image/png')) return await response.blob() as T

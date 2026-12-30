@@ -18,6 +18,7 @@ import { ExpenseCategoryCard, QuickActionsCard, SpendingStreakCard } from './Das
 import { SavingsWorkspace, type SavingsHeader } from './savings/SavingsWorkspace'
 import { NotificationsWorkspace, type NotificationAction, type NotificationsHeader } from './notifications/NotificationsWorkspace'
 import { readUnreadBadge, type UnreadBadge } from './notifications/notificationsApi'
+import { RemindersWorkspace } from './reminders/RemindersWorkspace'
 
 const categories = { Food: Utensils, Transport: Car, Gifts: Gift, Health: Heart, Groceries: ShoppingCart, 'Airtime & Data': Wifi, Other: CreditCard }
 type Category = keyof typeof categories
@@ -134,11 +135,13 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
   const [inboxHeader, setInboxHeader] = useState<NotificationsHeader | null>(null)
   const [savingsPlanRequest, setSavingsPlanRequest] = useState<{ id: string; nonce: number } | null>(null)
   const [notificationResolveRequest, setNotificationResolveRequest] = useState<{ id: string; nonce: number } | null>(null)
+  const [reminderOpenRequest, setReminderOpenRequest] = useState<{ id: string; nonce: number } | null>(null)
   // Deep-link targets arrive as query params (see main.tsx entry routes) and
   // are consumed once; ordinary navigation drops them from the URL.
   const [initialTarget] = useState(() => ({
     notification: searchParams.get('notification'),
     plan: searchParams.get('plan'),
+    reminder: searchParams.get('reminder'),
   }))
   const [theme, setTheme] = useState<'light' | 'dark'>(() => document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
   const [dialog, setDialog] = useState<Dialog | null>(null)
@@ -310,6 +313,9 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
     if (initialTarget.plan && uuidPattern.test(initialTarget.plan)) {
       setSavingsPlanRequest({ id: initialTarget.plan, nonce: 1 })
     }
+    if (initialTarget.reminder && uuidPattern.test(initialTarget.reminder)) {
+      setReminderOpenRequest({ id: initialTarget.reminder, nonce: 1 })
+    }
     // Consume the deep-link target once on arrival.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile])
@@ -317,6 +323,13 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
   function openSavingsPlan(planId: string) {
     setSavingsPlanRequest({ id: planId, nonce: Date.now() })
     selectSection('Savings')
+  }
+
+  function openReminders(reminderId?: string) {
+    if (reminderId && uuidPattern.test(reminderId)) {
+      setReminderOpenRequest({ id: reminderId, nonce: Date.now() })
+    }
+    selectSection('Reminders')
   }
 
   function editAllowance(from: 'Home' | 'Budgets') {
@@ -332,7 +345,7 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
       case 'allowance': editAllowance('Home'); break
       case 'budgets': selectSection('Budgets'); break
       case 'transactions': selectSection('Transactions'); break
-      case 'reminders': selectSection('Reminders'); break
+      case 'reminders': openReminders(); break
     }
   }
 
@@ -599,11 +612,16 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
           <p className="text-muted">Sign in to create and manage budgets.</p>
           <button className="auth-text-action" type="button" onClick={() => navigate('/login')}>Log in</button>
         </section>}
-        {section === 'Reminders' && <section className="dash-expenses"><p className="text-muted">Creating reminders is coming soon.</p></section>}
+        {profile && <RemindersWorkspace visible={section === 'Reminders'}
+          refreshBadge={refreshBadge} openRequest={reminderOpenRequest} />}
+        {section === 'Reminders' && !profile && <section className="dash-expenses">
+          <p className="text-muted">Sign in to create and manage reminders.</p>
+          <button className="auth-text-action" type="button" onClick={() => navigate('/login')}>Log in</button>
+        </section>}
         {profile && <NotificationsWorkspace visible={section === 'Inbox'}
           financeRevision={financeRevision} refreshBadge={refreshBadge}
           onOpenSavingsPlan={openSavingsPlan}
-          onOpenReminders={() => selectSection('Reminders')}
+          onOpenReminders={openReminders}
           onAction={notificationAction}
           resolveRequest={notificationResolveRequest}
           onHeaderChange={setInboxHeader} />}
