@@ -45,11 +45,12 @@ function inboxFailure(failure: unknown) {
 }
 
 export function NotificationsWorkspace({
-  visible, financeRevision, refreshBadge, onOpenSavingsPlan, onOpenReminders, onAction,
+  visible, financeRevision, pushRevision = 0, refreshBadge, onOpenSavingsPlan, onOpenReminders, onAction,
   resolveRequest, onHeaderChange,
 }: {
   visible: boolean
   financeRevision: number
+  pushRevision?: number
   refreshBadge: () => void
   onOpenSavingsPlan: (planId: string) => void
   onOpenReminders: (reminderId?: string) => void
@@ -79,6 +80,7 @@ export function NotificationsWorkspace({
   const nextRetryAt = useRef(0)
   const wasVisible = useRef(false)
   const lastFinanceRevision = useRef(financeRevision)
+  const lastPushRevision = useRef(pushRevision)
   const staleWhileHidden = useRef(false)
   const resolvedNonce = useRef(0)
 
@@ -148,6 +150,15 @@ export function NotificationsWorkspace({
     if (visibleRef.current) void loadFirst(tabRef.current, 'replace')
     else staleWhileHidden.current = true
   }, [financeRevision, loadFirst])
+
+  // A device push arrived or was tapped (service worker message): merge
+  // page one so loaded pages survive; hidden inbox refreshes on open.
+  useEffect(() => {
+    if (pushRevision === lastPushRevision.current) return
+    lastPushRevision.current = pushRevision
+    if (visibleRef.current) void loadFirst(tabRef.current, 'merge')
+    else staleWhileHidden.current = true
+  }, [pushRevision, loadFirst])
 
   // Focus, reconnect and a 60s visible-only tick. Pauses hidden/offline and
   // backs off after errors; last good data stays on screen throughout.

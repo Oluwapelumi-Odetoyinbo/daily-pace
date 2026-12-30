@@ -7,6 +7,8 @@ import { type ProfileSection } from './ProfileLayout'
 import { failureMessage } from './accountFlows'
 import { accountRequest, ApiError, clearSession, setProfile, signOut, type AccountProfile } from './session'
 import { SkeletonBar, SkeletonSection } from '../Skeleton'
+import { DeviceNotifications } from '../notifications/DeviceNotifications'
+import { disablePushForLogout } from '../notifications/push'
 
 type Notifications = {
   notificationsEnabled: boolean
@@ -268,6 +270,7 @@ export function AccountSettings({ profile, visible, active, onSelect, onRegionCh
     }
     void save(async () => {
       await accountRequest<void>('/api/auth/change-password', { method: 'POST', body: Object.fromEntries(data) })
+      await disablePushForLogout(profile.id)
       clearSession()
       navigate('/login', { replace: true, state: { email: profile.email, resetComplete: true } })
     })
@@ -453,6 +456,7 @@ export function AccountSettings({ profile, visible, active, onSelect, onRegionCh
       </section>}
         </>,
         Notifications: <>
+          <DeviceNotifications accountId={profile.id} />
           {preferencesError && <p className="auth-error" role="alert">{preferencesError}{' '}
             <button className="auth-text-action" onClick={() => { setPreferencesError(''); setPreferencesRevision(value => value + 1) }}>Retry</button>
           </p>}
@@ -543,6 +547,9 @@ export function AccountSettings({ profile, visible, active, onSelect, onRegionCh
             <button className="auth-text-action" disabled={pending} onClick={() => {
               if (!window.confirm('Log out of Daily Pace on every device, including this one?')) return
               void save(async () => {
+                // Remove this device's push registration while the token
+                // still works; never blocks the logout itself.
+                await disablePushForLogout(profile.id)
                 await accountRequest<void>('/api/auth/logout-all', { method: 'POST' })
                 clearSession()
                 navigate('/login', { replace: true })

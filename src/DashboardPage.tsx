@@ -18,6 +18,7 @@ import { ExpenseCategoryCard, QuickActionsCard, SpendingStreakCard } from './Das
 import { SavingsWorkspace, type SavingsHeader } from './savings/SavingsWorkspace'
 import { NotificationsWorkspace, type NotificationAction, type NotificationsHeader } from './notifications/NotificationsWorkspace'
 import { readUnreadBadge, type UnreadBadge } from './notifications/notificationsApi'
+import { markPushReregistrationPending, preparePush, reconcilePush } from './notifications/push'
 import { RemindersWorkspace } from './reminders/RemindersWorkspace'
 
 const categories = { Food: Utensils, Transport: Car, Gifts: Gift, Health: Heart, Groceries: ShoppingCart, 'Airtime & Data': Wifi, Other: CreditCard }
@@ -132,6 +133,7 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
   const [savingsEntryRequest, setSavingsEntryRequest] = useState(0)
   const [savingsHeader, setSavingsHeader] = useState<SavingsHeader | null>(null)
   const [badge, setBadge] = useState<UnreadBadge>({ count: 0, capped: false })
+  const [pushRevision, setPushRevision] = useState(0)
   const [inboxHeader, setInboxHeader] = useState<NotificationsHeader | null>(null)
   const [savingsPlanRequest, setSavingsPlanRequest] = useState<{ id: string; nonce: number } | null>(null)
   const [notificationResolveRequest, setNotificationResolveRequest] = useState<{ id: string; nonce: number } | null>(null)
@@ -303,6 +305,57 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
       window.removeEventListener('focus', refresh)
       window.removeEventListener('online', refresh)
     }
+  }, [profile, refreshBadge])
+
+  // Web Push (Phase 4): prepare the service worker + VAPID key and
+  // reconcile this device's subscription after login; never prompts.
+  useEffect(() => {
+    if (profile) preparePush(profile.id)
+  }, [profile])
+
+  // Service worker messages: a push arrived (refresh badge + inbox) or a
+  // notification was tapped (also navigate to its deep link). Displaying a
+  // push never marks it read; the inbox resolution does that only after
+  // confirming the notification belongs to this account.
+  useEffect(() => {
+    if (!profile || !('serviceWorker' in navigator)) return
+    const accountId = profile.id
+    const onMessage = (event: MessageEvent) => {
+      const data = event.data as { type?: unknown; deepLink?: unknown } | null
+      if (!data || typeof data.type !== 'string') return
+      if (data.type === 'push-subscription-changed') {
+        // The browser replaced the endpoint; re-register under this
+        // account (reconcile deletes the old device row first).
+        markPushReregistrationPending()
+        void reconcilePush(accountId).catch(() => {})
+        return
+      }
+      if (data.type !== 'inbox-refresh') return
+      refreshBadge()
+      setPushRevision(value => value + 1)
+      if (typeof data.deepLink !== 'string') return
+      const match = /^\/(notifications|reminders|savings\/plans)\/([0-9a-f-]{36})$/i.exec(data.deepLink)
+      const plain = data.deepLink === '/notifications'
+      if (plain) {
+        selectSection('Inbox')
+      } else if (match && uuidPattern.test(match[2])) {
+        const nonce = Date.now()
+        if (match[1] === 'notifications') {
+          setNotificationResolveRequest({ id: match[2], nonce })
+          selectSection('Inbox')
+        } else if (match[1] === 'reminders') {
+          setReminderOpenRequest({ id: match[2], nonce })
+          selectSection('Reminders')
+        } else if (match[1] === 'savings/plans') {
+          setSavingsPlanRequest({ id: match[2], nonce })
+          selectSection('Savings')
+        }
+      }
+    }
+    navigator.serviceWorker.addEventListener('message', onMessage)
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage)
+    // selectSection is stable enough for this listener's lifetime.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile, refreshBadge])
 
   useEffect(() => {
@@ -619,7 +672,7 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
           <button className="auth-text-action" type="button" onClick={() => navigate('/login')}>Log in</button>
         </section>}
         {profile && <NotificationsWorkspace visible={section === 'Inbox'}
-          financeRevision={financeRevision} refreshBadge={refreshBadge}
+          financeRevision={financeRevision} pushRevision={pushRevision} refreshBadge={refreshBadge}
           onOpenSavingsPlan={openSavingsPlan}
           onOpenReminders={openReminders}
           onAction={notificationAction}

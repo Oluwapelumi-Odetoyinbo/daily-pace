@@ -193,6 +193,11 @@
 }
 .profile-setting + .text-muted { margin: 0; font-size: .8125rem; }
 
+.device-notification-actions { display: grid; gap: .65rem; margin-top: .35rem; }
+.device-notification-actions:empty { display: none; }
+.device-notification-actions .profile-logout { justify-self: start; }
+.device-notification-actions button:disabled { opacity: .55; }
+
 .account-block .auth-form { gap: .85rem; }
 .account-block .register-field { min-width: 0; }
 .account-block .welcome-action { width: 100%; min-height: 2.85rem; border-radius: .55rem; }

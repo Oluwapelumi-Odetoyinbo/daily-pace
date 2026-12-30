@@ -2,3 +2,6 @@ node_modules/
 dist/
 *.tsbuildinfo
 .env*
+# PWA icons are generated at build time by scripts/generate-icons.mjs
+# (the repo push route only accepts UTF-8 text files, so no PNGs here).
+public/icons/

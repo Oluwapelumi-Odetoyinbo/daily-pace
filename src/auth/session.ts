@@ -90,12 +90,36 @@ let refresh: Promise<Tokens> | null = null
 let accessExpiresAt = 0
 const listeners = new Set<() => void>()
 
+// Session-end hooks (e.g. disabling this device's push subscription for the
+// account) run before the session is torn down where possible. They are
+// best-effort: sign-out waits only briefly and never blocks on failure.
+type SessionEndHook = (account: AccountProfile) => Promise<void>
+const sessionEndHooks = new Set<SessionEndHook>()
+
+export function registerSessionEndHook(hook: SessionEndHook) {
+  sessionEndHooks.add(hook)
+  return () => { sessionEndHooks.delete(hook) }
+}
+
+async function runSessionEndHooks(account: AccountProfile) {
+  if (!sessionEndHooks.size) return
+  const hooks = Promise.allSettled([...sessionEndHooks].map(hook => hook(account)))
+  await Promise.race([
+    hooks,
+    new Promise(resolve => { setTimeout(resolve, 5_000) }),
+  ])
+}
+
 export function setProfile(value: AccountProfile | null) {
   profile = value
   for (const listener of listeners) listener()
 }
 
 export function clearSession() {
+  // Involuntary session end (refresh/401 failure, password change, ...):
+  // hooks start synchronously so their authenticated requests are issued
+  // before the tokens are dropped, but clearing never waits for them.
+  if (profile) void runSessionEndHooks(profile).catch(() => {})
   generation += 1
   tokens = null
   refresh = null
@@ -159,6 +183,9 @@ export async function accountRequest<T>(path: string, options: RequestOptions = 
 }
 
 export async function signIn(email: string, password: string) {
+  // Account switch: let hooks (push disable) finish for the previous
+  // account before its session is replaced.
+  if (profile) await runSessionEndHooks(profile)
   clearSession()
   const session = generation
   try {
@@ -179,6 +206,9 @@ export async function signIn(email: string, password: string) {
 export async function signOut() {
   const pending = refresh
   const current = tokens
+  // Disable account-bound device state (push) while the token still works;
+  // bounded and failure-tolerant so logout is never blocked.
+  if (profile) await runSessionEndHooks(profile)
   clearSession()
   try {
     const latest = pending ? await pending : current
