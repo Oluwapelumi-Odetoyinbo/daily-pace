@@ -117,6 +117,25 @@
 .profile-switch-label { margin: 0; font-size: .9375rem; font-weight: 650; }
 .profile-switch-hint { margin: .15rem 0 0; color: var(--pace-muted); font-size: .8125rem; line-height: 1.35; }
 .profile-switch-row:has(:disabled) .profile-switch-label { color: var(--pace-muted); }
+.profile-timed-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: .65rem;
+}
+.profile-time-input {
+  min-height: 2.5rem;
+  padding: .4rem .55rem;
+  border: 1px solid var(--dash-line);
+  border-radius: .55rem;
+  background: var(--dash-paper);
+  color: inherit;
+  font: inherit;
+  font-size: .9375rem;
+  font-variant-numeric: tabular-nums;
+}
+.profile-time-input:disabled { opacity: .45; }
+.profile-time-input:focus-visible { outline: 2px solid var(--pace-leaf); outline-offset: 2px; }
 
 .pace-switch {
   flex: none;

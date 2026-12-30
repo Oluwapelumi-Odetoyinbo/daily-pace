@@ -1232,7 +1232,8 @@ function SavingsReminderEditor({ plan, onUpdated }: {
         {reminder.enabled
           ? `${frequencyLabel(plan.frequency)} · ${formatReminderTime(reminder.localTime)}`
           : 'Not enabled for this plan.'}
-        {' '}Notifications coming soon.
+        {reminder.enabled && reminder.allowedByPreferences
+          && ' Alerts follow your notification settings.'}
       </p>
       {!reminder.allowedByPreferences && (
         <p className="savings-note">

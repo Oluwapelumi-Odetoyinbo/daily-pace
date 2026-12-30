@@ -8,30 +8,77 @@ import { failureMessage } from './accountFlows'
 import { accountRequest, ApiError, clearSession, setProfile, signOut, type AccountProfile } from './session'
 import { SkeletonBar, SkeletonSection } from '../Skeleton'
 
-const spending = {
-  notificationsEnabled: 'Spending notifications',
-  dailySpendingReminder: 'Daily spending reminder',
-  approachingLimitAlert: 'Approaching spending limit',
-  overspendingAlert: 'Overspending alert',
-  remainingBalanceReminder: 'Remaining allowance reminder',
-  endOfDaySummary: 'End-of-day summary',
-  weeklySpendingReport: 'Weekly spending report',
-  savingsGoalReminder: 'Savings goal reminder',
-  spendingStreakReminder: 'Spending streak reminder',
+type Notifications = {
+  notificationsEnabled: boolean
+  dailySpendingReminder: boolean
+  approachingLimitAlert: boolean
+  overspendingAlert: boolean
+  remainingBalanceReminder: boolean
+  endOfDaySummary: boolean
+  weeklySpendingReport: boolean
+  savingsGoalReminder: boolean
+  spendingStreakReminder: boolean
+  personalRemindersEnabled: boolean
+  upcomingReminderAlerts: boolean
+  overdueReminderAlerts: boolean
 }
-const personal = {
-  personalRemindersEnabled: 'Personal reminders',
-  upcomingReminderAlerts: 'Upcoming reminder alerts',
-  overdueReminderAlerts: 'Overdue reminder alerts',
+type NotificationSchedule = {
+  incomeReminder: boolean
+  expenseReminder: boolean
+  financialCheckIn: boolean
+  savingsContributionReminder: boolean
+  missedContributionAlert: boolean
+  partialContributionAlert: boolean
+  savingsMilestones: boolean
+  savingsCompletion: boolean
+  incomeTime: string
+  expenseTime: string
+  checkInTime: string
+  endOfDayTime: string
+  weeklyTime: string
+  contributionAlertTime: string
 }
-type Notifications = Record<keyof typeof spending | keyof typeof personal, boolean>
+type ScheduleSwitch = 'incomeReminder' | 'expenseReminder' | 'financialCheckIn'
+  | 'savingsContributionReminder' | 'missedContributionAlert' | 'partialContributionAlert'
+  | 'savingsMilestones' | 'savingsCompletion'
+type ScheduleTime = 'incomeTime' | 'expenseTime' | 'checkInTime'
+  | 'endOfDayTime' | 'weeklyTime' | 'contributionAlertTime'
+// Documented defaults, used only when an older response omits `schedule`.
+// Saves always merge edits into the latest schedule and send all 14 fields,
+// because the schedule PUT resets omitted values to these defaults.
+const defaultSchedule: NotificationSchedule = {
+  incomeReminder: true, expenseReminder: true, financialCheckIn: true,
+  savingsContributionReminder: true, missedContributionAlert: true,
+  partialContributionAlert: true, savingsMilestones: true, savingsCompletion: true,
+  incomeTime: '12:00', expenseTime: '16:00', checkInTime: '20:00',
+  endOfDayTime: '21:00', weeklyTime: '21:00', contributionAlertTime: '09:00',
+}
+function scheduleOf(preferences: Preferences): NotificationSchedule {
+  const schedule = preferences.schedule
+  if (!schedule) return { ...defaultSchedule }
+  return {
+    incomeReminder: schedule.incomeReminder, expenseReminder: schedule.expenseReminder,
+    financialCheckIn: schedule.financialCheckIn,
+    savingsContributionReminder: schedule.savingsContributionReminder,
+    missedContributionAlert: schedule.missedContributionAlert,
+    partialContributionAlert: schedule.partialContributionAlert,
+    savingsMilestones: schedule.savingsMilestones, savingsCompletion: schedule.savingsCompletion,
+    incomeTime: schedule.incomeTime, expenseTime: schedule.expenseTime,
+    checkInTime: schedule.checkInTime, endOfDayTime: schedule.endOfDayTime,
+    weeklyTime: schedule.weeklyTime, contributionAlertTime: schedule.contributionAlertTime,
+  }
+}
+const validTime = (value: string) => /^([01]\d|2[0-3]):[0-5]\d$/.test(value)
 type Theme = 'light' | 'dark' | 'system'
 const currencies = {
   NGN: 'Nigerian Naira', USD: 'US Dollar', GBP: 'British Pound', EUR: 'Euro',
   GHS: 'Ghanaian Cedi', CAD: 'Canadian Dollar', ZAR: 'South African Rand',
 }
 type Currency = keyof typeof currencies
-type Preferences = { theme: Theme; currency: Currency; timezone: string; notifications: Notifications }
+type Preferences = {
+  theme: Theme; currency: Currency; timezone: string
+  notifications: Notifications; schedule?: NotificationSchedule
+}
 const timezones = Intl.supportedValuesOf?.('timeZone') ?? ['Africa/Lagos', 'Europe/London', 'America/New_York', 'Asia/Dubai']
 const preferencesPath = '/api/users/me/preferences'
 const avatarPath = '/api/users/me/profile-picture'
@@ -63,11 +110,19 @@ export function AccountSettings({ profile, visible, active, onSelect, onRegionCh
   const editorDialog = useRef<HTMLDialogElement>(null)
   const editorTitle = useId()
   const saving = useRef(false)
+  // Notification/schedule edits apply optimistically and save through a
+  // serialized queue, so rapid toggles coalesce instead of racing. Unsaved
+  // desired values stay visible (and retryable) if a save fails.
+  const [notificationSaving, setNotificationSaving] = useState(false)
+  const [notificationError, setNotificationError] = useState('')
+  const desired = useRef<{ notifications?: Notifications; schedule?: NotificationSchedule }>({})
+  const notificationQueue = useRef<Promise<void>>(Promise.resolve())
+  const notificationSaves = useRef(0)
 
   useEffect(() => {
     let active = true
     accountRequest<Preferences>(preferencesPath).then(value => {
-      if (active) setPreferences(value)
+      if (active) applyPreferences(value)
     }).catch(failure => { if (active) setPreferencesError(failureMessage(failure)) })
     return () => { active = false }
   }, [preferencesRevision])
@@ -140,6 +195,16 @@ export function AccountSettings({ profile, visible, active, onSelect, onRegionCh
     system.addEventListener('change', apply)
     return () => system.removeEventListener('change', apply)
   }, [preferences?.theme])
+
+  // Replace cached preferences with a server response without clobbering
+  // notification/schedule edits that have not saved yet.
+  function applyPreferences(next: Preferences) {
+    setPreferences({
+      ...next,
+      notifications: desired.current.notifications ?? next.notifications,
+      schedule: desired.current.schedule ?? next.schedule,
+    })
+  }
 
   async function save(action: () => Promise<void>, success = 'Saved.') {
     if (saving.current) return
@@ -215,22 +280,90 @@ export function AccountSettings({ profile, visible, active, onSelect, onRegionCh
     })
   }
 
-  function setNotification(key: keyof Notifications, enabled: boolean) {
-    if (!preferences) return
-    const body: Notifications = { ...preferences.notifications, [key]: enabled }
-    void save(async () => {
-      setPreferences(await accountRequest<Preferences>(preferencesPath + '/notifications', { method: 'PUT', body }))
+  function queueNotificationSave(kind: 'notifications' | 'schedule') {
+    notificationSaves.current += 1
+    setNotificationSaving(true)
+    notificationQueue.current = notificationQueue.current.then(async () => {
+      try {
+        const body = desired.current[kind]
+        if (!body) return
+        const result = await accountRequest<Preferences>(
+          preferencesPath + (kind === 'notifications' ? '/notifications' : '/notifications/schedule'),
+          { method: 'PUT', body })
+        if (desired.current[kind] === body) desired.current[kind] = undefined
+        setNotificationError('')
+        applyPreferences(result)
+      } catch (failure) {
+        // Keep the attempted values on screen; Retry re-queues them.
+        setNotificationError(failureMessage(failure))
+      } finally {
+        notificationSaves.current -= 1
+        if (!notificationSaves.current) setNotificationSaving(false)
+      }
     })
   }
 
-  function notificationGroup(labels: typeof spending | typeof personal, master: keyof Notifications) {
+  function retryNotificationSaves() {
+    setNotificationError('')
+    if (desired.current.notifications) queueNotificationSave('notifications')
+    if (desired.current.schedule) queueNotificationSave('schedule')
+  }
+
+  function setNotification(key: keyof Notifications, enabled: boolean) {
+    if (!preferences) return
+    const body: Notifications = { ...preferences.notifications, [key]: enabled }
+    desired.current.notifications = body
+    setPreferences({ ...preferences, notifications: body })
+    queueNotificationSave('notifications')
+  }
+
+  function setSchedule(patch: Partial<NotificationSchedule>) {
+    if (!preferences) return
+    const body: NotificationSchedule = { ...scheduleOf(preferences), ...patch }
+    desired.current.schedule = body
+    setPreferences({ ...preferences, schedule: body })
+    queueNotificationSave('schedule')
+  }
+
+  function notificationRow(key: keyof Notifications, label: string, disabled = false) {
     if (!preferences) return null
-    return (Object.entries(labels) as [keyof Notifications, string][]).map(([key, text]) => (
-      <ProfileSwitchRow key={key} label={text}
-        disabled={pending || (master !== key && !preferences.notifications[master])}
+    return (
+      <ProfileSwitchRow key={key} label={label} disabled={disabled}
         checked={preferences.notifications[key]}
         onChange={value => setNotification(key, value)} />
-    ))
+    )
+  }
+
+  function scheduleRow(key: ScheduleSwitch, label: string, disabled: boolean,
+    time?: { key: ScheduleTime; label: string }) {
+    if (!preferences) return null
+    const schedule = scheduleOf(preferences)
+    return (
+      <ProfileTimedSwitchRow key={key} label={label} disabled={disabled}
+        checked={schedule[key]} onChange={value => setSchedule({ [key]: value })}
+        time={time && {
+          label: time.label, value: schedule[time.key],
+          disabled: disabled || !schedule[key],
+          onChange: value => { if (validTime(value)) setSchedule({ [time.key]: value }) },
+        }} />
+    )
+  }
+
+  // A notification switch (end-of-day / weekly) paired with its schedule time.
+  function summaryRow(key: 'endOfDaySummary' | 'weeklySpendingReport', label: string,
+    timeKey: ScheduleTime, timeLabel: string, disabled: boolean) {
+    if (!preferences) return null
+    const schedule = scheduleOf(preferences)
+    return (
+      <ProfileTimedSwitchRow key={key} label={label} disabled={disabled}
+        checked={preferences.notifications[key]}
+        onChange={value => setNotification(key, value)}
+        time={{
+          label: timeLabel, value: schedule[timeKey],
+          disabled: disabled || !preferences.notifications[key],
+          onChange: value => { if (validTime(value)) setSchedule({ [timeKey]: value }) },
+        }} />
+    )
   }
 
   function logout() {
@@ -292,7 +425,7 @@ export function AccountSettings({ profile, visible, active, onSelect, onRegionCh
           <select className="ml-auto min-w-0" value={preferences.currency} disabled={pending} onChange={event => {
             const currency = event.currentTarget.value as Currency
             void save(async () => {
-              setPreferences(await accountRequest<Preferences>(preferencesPath + '/currency', { method: 'PUT', body: { currency } }))
+              applyPreferences(await accountRequest<Preferences>(preferencesPath + '/currency', { method: 'PUT', body: { currency } }))
               onRegionChange()
             }, 'Currency saved.')
           }}>
@@ -304,7 +437,7 @@ export function AccountSettings({ profile, visible, active, onSelect, onRegionCh
           event.preventDefault()
           const timezone = String(new FormData(event.currentTarget).get('timezone')).trim()
           void save(async () => {
-            setPreferences(await accountRequest<Preferences>(preferencesPath + '/timezone', { method: 'PUT', body: { timezone } }))
+            applyPreferences(await accountRequest<Preferences>(preferencesPath + '/timezone', { method: 'PUT', body: { timezone } }))
             onRegionChange()
           }, 'Timezone saved.')
         }}>
@@ -323,11 +456,78 @@ export function AccountSettings({ profile, visible, active, onSelect, onRegionCh
           {preferencesError && <p className="auth-error" role="alert">{preferencesError}{' '}
             <button className="auth-text-action" onClick={() => { setPreferencesError(''); setPreferencesRevision(value => value + 1) }}>Retry</button>
           </p>}
-          {!preferences && !preferencesError && <PreferencesSkeleton blocks={2} rows={3} />}
-          {preferences && <>
-            <section className="account-block"><h3>Spending</h3>{notificationGroup(spending, 'notificationsEnabled')}</section>
-            <section className="account-block"><h3>Personal reminders</h3>{notificationGroup(personal, 'personalRemindersEnabled')}</section>
-          </>}
+          {!preferences && !preferencesError && <PreferencesSkeleton rows={[5, 4, 2, 7, 3]} />}
+          {preferences && (() => {
+            const alerts = preferences.notifications
+            const schedule = scheduleOf(preferences)
+            const masterOff = !alerts.notificationsEnabled
+            const savingsOff = masterOff || !alerts.savingsGoalReminder
+            return <>
+              <section className="account-block">
+                <h3>Spending alerts</h3>
+                {notificationRow('notificationsEnabled', 'Spending notifications')}
+                {notificationRow('approachingLimitAlert', 'Approaching spending limit', masterOff)}
+                {notificationRow('overspendingAlert', 'Overspending alert', masterOff)}
+                {notificationRow('remainingBalanceReminder', 'Remaining allowance reminder', masterOff)}
+                {notificationRow('spendingStreakReminder', 'Spending streak reminder', masterOff)}
+              </section>
+              <section className="account-block">
+                <h3>Daily prompts</h3>
+                {notificationRow('dailySpendingReminder', 'Daily spending reminder', masterOff)}
+                {scheduleRow('incomeReminder', 'Income reminder', masterOff,
+                  { key: 'incomeTime', label: 'Income reminder time' })}
+                {scheduleRow('expenseReminder', 'Expense reminder',
+                  masterOff || !alerts.dailySpendingReminder,
+                  { key: 'expenseTime', label: 'Expense reminder time' })}
+                {scheduleRow('financialCheckIn', 'Financial check-in', masterOff,
+                  { key: 'checkInTime', label: 'Financial check-in time' })}
+              </section>
+              <section className="account-block">
+                <h3>Summaries</h3>
+                {summaryRow('endOfDaySummary', 'End-of-day summary',
+                  'endOfDayTime', 'End-of-day summary time', masterOff)}
+                {summaryRow('weeklySpendingReport', 'Weekly spending report (Sundays)',
+                  'weeklyTime', 'Weekly spending report time', masterOff)}
+              </section>
+              <section className="account-block">
+                <h3>Savings</h3>
+                {notificationRow('savingsGoalReminder', 'Savings goal reminder', masterOff)}
+                {scheduleRow('savingsContributionReminder', 'Contribution reminder', savingsOff)}
+                {scheduleRow('missedContributionAlert', 'Missed contribution alert', savingsOff)}
+                {scheduleRow('partialContributionAlert', 'Partial contribution alert', savingsOff)}
+                <div className="profile-switch-row">
+                  <p className="profile-switch-label">Missed / partial alert time</p>
+                  <input className="profile-time-input" type="time" aria-label="Missed / partial alert time"
+                    value={schedule.contributionAlertTime}
+                    disabled={savingsOff
+                      || (!schedule.missedContributionAlert && !schedule.partialContributionAlert)}
+                    onChange={event => {
+                      const value = event.currentTarget.value
+                      if (validTime(value)) setSchedule({ contributionAlertTime: value })
+                    }} />
+                </div>
+                {scheduleRow('savingsMilestones', 'Savings milestones', savingsOff)}
+                {scheduleRow('savingsCompletion', 'Savings completion', savingsOff)}
+              </section>
+              <section className="account-block">
+                <h3>Personal reminders</h3>
+                {notificationRow('personalRemindersEnabled', 'Personal reminders')}
+                {notificationRow('upcomingReminderAlerts', 'Upcoming reminder alerts',
+                  !alerts.personalRemindersEnabled)}
+                {notificationRow('overdueReminderAlerts', 'Overdue reminder alerts',
+                  !alerts.personalRemindersEnabled)}
+                <p className="profile-switch-hint">
+                  Times use your timezone ({preferences.timezone.replaceAll('_', ' ')}).
+                </p>
+                {notificationSaving && <p className="profile-switch-hint" role="status">Saving…</p>}
+                {notificationError && <p className="auth-error" role="alert">{notificationError}{' '}
+                  <button type="button" className="auth-text-action" onClick={retryNotificationSaves}>
+                    Retry
+                  </button>
+                </p>}
+              </section>
+            </>
+          })()}
         </>,
         Security: <>
           <form className="auth-form account-block" onSubmit={changePassword}>
@@ -399,13 +599,14 @@ export function AccountSettings({ profile, visible, active, onSelect, onRegionCh
   )
 }
 
-function PreferencesSkeleton({ blocks = 1, rows = 2 }: { blocks?: number; rows?: number }) {
+function PreferencesSkeleton({ rows = 2 }: { rows?: number | number[] }) {
+  const blocks = Array.isArray(rows) ? rows : [rows]
   return (
     <SkeletonSection label="Loading preferences…" className="skeleton-stack">
-      {Array.from({ length: blocks }, (_, block) => (
+      {blocks.map((rowCount, block) => (
         <section className="account-block" key={block}>
           <SkeletonBar width="38%" height="1rem" radius=".45rem" />
-          {Array.from({ length: rows }, (_, row) => (
+          {Array.from({ length: rowCount }, (_, row) => (
             <div className="skeleton-row-between" key={row} style={{ marginTop: '.9rem' }}>
               <div>
                 <SkeletonBar width="9rem" height=".9rem" radius=".4rem" />
@@ -417,6 +618,28 @@ function PreferencesSkeleton({ blocks = 1, rows = 2 }: { blocks?: number; rows?:
         </section>
       ))}
     </SkeletonSection>
+  )
+}
+
+function ProfileTimedSwitchRow({ label, checked, disabled, onChange, time }: {
+  label: string
+  checked: boolean
+  disabled?: boolean
+  onChange: (checked: boolean) => void
+  time?: { label: string; value: string; disabled?: boolean; onChange: (value: string) => void }
+}) {
+  return (
+    <div className="profile-switch-row">
+      <p className="profile-switch-label">{label}</p>
+      <div className="profile-timed-controls">
+        {time && (
+          <input className="profile-time-input" type="time" aria-label={time.label}
+            value={time.value} disabled={time.disabled}
+            onChange={event => time.onChange(event.currentTarget.value)} />
+        )}
+        <SwitchToggle label={label} checked={checked} disabled={disabled} onChange={onChange} />
+      </div>
+    </div>
   )
 }
 
