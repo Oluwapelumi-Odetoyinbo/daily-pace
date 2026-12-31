@@ -46,8 +46,8 @@ self.addEventListener('push', (event) => {
   event.waitUntil((async () => {
     await self.registration.showNotification(title, {
       body,
-      icon: '/icons/icon-192.png',
-      badge: '/icons/icon-192.png',
+      icon: '/icons/icon-192-v2.png',
+      badge: '/icons/icon-192-v2.png',
       tag: typeof payload.tag === 'string' && payload.tag ? payload.tag : undefined,
       data: {
         id: typeof payload.id === 'string' ? payload.id : null,

@@ -140,12 +140,22 @@ function shiftDate(date: string, days: number) {
   return parsed.toISOString().slice(0, 10)
 }
 
-export type ReminderStatus = 'completed' | 'overdue' | 'today' | 'tomorrow' | 'upcoming'
+export type ReminderStatus =
+  | 'completed' | 'overdue' | 'due' | 'today' | 'tomorrow' | 'upcoming'
+
+/**
+ * QA (Batch 7): a reminder at its scheduled time is "due now", not
+ * instantly "overdue". It only becomes overdue once this grace window
+ * passes uncompleted.
+ */
+export const REMINDER_DUE_GRACE_MS = 30 * 60 * 1000
 
 export function reminderStatus(reminder: Reminder, now = Date.now()): ReminderStatus {
   if (reminder.completedAt) return 'completed'
   const due = Date.parse(reminder.dueAt)
-  if (Number.isFinite(due) && due < now) return 'overdue'
+  if (Number.isFinite(due) && due <= now) {
+    return now < due + REMINDER_DUE_GRACE_MS ? 'due' : 'overdue'
+  }
   const today = todayInTimezone(reminder.timezone)
   if (reminder.occurrence === today) return 'today'
   if (reminder.occurrence === shiftDate(today, 1)) return 'tomorrow'

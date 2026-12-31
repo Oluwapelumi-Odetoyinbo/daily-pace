@@ -8,9 +8,13 @@
  * Wired as prebuild/predev in package.json; Vercel therefore generates
  * them on every deploy.
  *
- * Mark: three ascending lime bars and a cream dot (the "pace" steps) on
- * deep green. No text. Rendered with 4x supersampling for smooth edges
- * and encoded as PNG by hand (zlib deflate + CRC32 chunks).
+ * Mark: the official two-leaf Daily Pace logo (src/Brand.tsx /
+ * src/welcome.css .welcome-mark), no text, on the cream page colour.
+ * Rendered with 4x supersampling for smooth edges and encoded as PNG
+ * by hand (zlib deflate + CRC32 chunks).
+ *
+ * Filenames carry a -v2 suffix so browsers and installed PWAs fetch
+ * the new mark instead of serving the old placeholder from cache.
  */
 import { deflateSync } from 'node:zlib'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -19,40 +23,60 @@ import { fileURLToPath } from 'node:url'
 
 const outDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'public', 'icons')
 
-const DEEP_GREEN = [0x17, 0x2e, 0x20]
-const LIME = [0x9f, 0xe8, 0x70]
-const LIME_LIGHT = [0xcd, 0xff, 0xad]
-const CREAM = [0xf5, 0xfa, 0xef]
+// Brand colours from src/theme.css.
+const PAGE_CREAM = [0xe8, 0xeb, 0xe6] // --pace-page
+const LEAF_DARK = [0x24, 0x5d, 0x3b] // --pace-leaf (left, shorter)
+const LEAF_LIME = [0x9f, 0xe8, 0x70] // --pace-primary (right, taller)
 
-// Geometry in unit space, mirroring favicon.svg (512 viewBox).
-const BASELINE = 379 / 512
-const BARS = [
-  { x: 118 / 512, height: 123 / 512, color: LIME },
-  { x: 223 / 512, height: 184 / 512, color: LIME_LIGHT },
-  { x: 328 / 512, height: 246 / 512, color: LIME },
-]
-const BAR_WIDTH = 66 / 512
-const DOT = { cx: 361 / 512, cy: 82 / 512, r: 23 / 512 }
+// Geometry in unit space, mirroring .welcome-mark in src/welcome.css:
+// a 2rem x 1.75rem box, columns 0.8fr / 1fr, 0.125rem gap, leaves
+// bottom-aligned, left leaf 76% of the box height. The mark occupies
+// 62.5% of the icon width so it stays clean at small sizes.
+const MARK_WIDTH = 0.625
+const MARK_HEIGHT = MARK_WIDTH * (1.75 / 2)
+const GAP = MARK_WIDTH * (0.125 / 2)
+const LEFT_WIDTH = ((MARK_WIDTH - GAP) * 0.8) / 1.8
+const RIGHT_WIDTH = ((MARK_WIDTH - GAP) * 1) / 1.8
+const LEFT_HEIGHT = MARK_HEIGHT * 0.76
 
-function roundedRectDistance(px, py, x, y, width, height, radius) {
-  const dx = Math.max(x + radius - px, 0, px - (x + width - radius))
-  const dy = Math.max(y + radius - py, 0, py - (y + height - radius))
-  return Math.hypot(dx, dy) - radius
+/**
+ * A CSS leaf: border-radius 100% on two opposite corners makes the
+ * shape the intersection of two ellipse disks whose centres are the
+ * other two corners. `flip` selects which diagonal the leaf points
+ * along: the left leaf points top-left/bottom-right (radius
+ * 0 100% 0 100%), the right leaf top-right/bottom-left
+ * (radius 100% 0 100% 0).
+ */
+function insideLeaf(px, py, x, y, width, height, flip) {
+  const centres = flip
+    ? [
+        [x + width, y + height],
+        [x, y],
+      ]
+    : [
+        [x, y + height],
+        [x + width, y],
+      ]
+  return centres.every(
+    ([cx, cy]) => ((px - cx) / width) ** 2 + ((py - cy) / height) ** 2 <= 1,
+  )
 }
 
 /** Colour at unit point (u, v); `scale` shrinks the mark for maskable. */
 function sample(u, v, scale) {
   const x = 0.5 + (u - 0.5) / scale
   const y = 0.5 + (v - 0.5) / scale
-  const dotDistance = Math.hypot(x - DOT.cx, y - DOT.cy) - DOT.r
-  if (dotDistance <= 0) return CREAM
-  for (const bar of BARS) {
-    const top = BASELINE - bar.height
-    if (roundedRectDistance(x, y, bar.x, top, BAR_WIDTH, bar.height, BAR_WIDTH / 2) <= 0) {
-      return bar.color
-    }
+  const markX = (1 - MARK_WIDTH) / 2
+  const markY = (1 - MARK_HEIGHT) / 2
+  const leftY = markY + MARK_HEIGHT - LEFT_HEIGHT
+  if (insideLeaf(x, y, markX, leftY, LEFT_WIDTH, LEFT_HEIGHT, false)) {
+    return LEAF_DARK
   }
-  return DEEP_GREEN
+  const rightX = markX + LEFT_WIDTH + GAP
+  if (insideLeaf(x, y, rightX, markY, RIGHT_WIDTH, MARK_HEIGHT, true)) {
+    return LEAF_LIME
+  }
+  return PAGE_CREAM
 }
 
 function render(size, scale) {
@@ -125,11 +149,12 @@ function encodePng(size, pixels) {
 
 mkdirSync(outDir, { recursive: true })
 const icons = [
-  { file: 'icon-192.png', size: 192, scale: 1 },
-  { file: 'icon-512.png', size: 512, scale: 1 },
-  // Maskable: keep the mark inside the central safe zone.
-  { file: 'icon-maskable-512.png', size: 512, scale: 0.8 },
-  { file: 'apple-touch-icon.png', size: 180, scale: 1 },
+  { file: 'icon-192-v2.png', size: 192, scale: 1 },
+  { file: 'icon-512-v2.png', size: 512, scale: 1 },
+  // Maskable: shrink the mark into the central 80% safe zone so
+  // platform masks (circle, squircle) never clip the leaves.
+  { file: 'icon-maskable-512-v2.png', size: 512, scale: 0.8 },
+  { file: 'apple-touch-icon-v2.png', size: 180, scale: 1 },
 ]
 for (const { file, size, scale } of icons) {
   writeFileSync(join(outDir, file), encodePng(size, render(size, scale)))

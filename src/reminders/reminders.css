@@ -113,6 +113,16 @@
   color: light-dark(#a12623, #ffada2);
 }
 
+.reminder-row[data-status="due"] {
+  background: light-dark(#fdf3e0, #3a2f18);
+  box-shadow: inset 3px 0 0 light-dark(#b97a0c, #f2c14e);
+}
+
+.reminder-row[data-status="due"] .reminders-icon {
+  background: light-dark(#fbeed3, #4a3a1a);
+  color: light-dark(#8a5c06, #f2c14e);
+}
+
 .reminder-copy {
   display: grid;
   flex: 1;
@@ -148,6 +158,11 @@
 .reminder-chip[data-status="overdue"] {
   background: light-dark(#fbe9e7, #3d2320);
   color: light-dark(#a12623, #ffada2);
+}
+
+.reminder-chip[data-status="due"] {
+  background: light-dark(#b97a0c, #f2c14e);
+  color: light-dark(#fff, #3a2f18);
 }
 
 .reminder-chip[data-status="completed"] {

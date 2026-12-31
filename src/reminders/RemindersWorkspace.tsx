@@ -37,10 +37,11 @@ function remindersFailure(failure: unknown) {
   return failureMessage(failure, 'Reminders could not be loaded.', 'Reminders could not be loaded.')
 }
 
-function statusChip(reminder: Reminder) {
-  switch (reminderStatus(reminder)) {
+function statusChip(reminder: Reminder, now: number) {
+  switch (reminderStatus(reminder, now)) {
     case 'completed': return 'Completed'
     case 'overdue': return 'Overdue'
+    case 'due': return 'Due now'
     case 'today': return 'Today'
     case 'tomorrow': return 'Tomorrow'
     default: return null
@@ -64,6 +65,7 @@ export function RemindersWorkspace({
   const [busyId, setBusyId] = useState<string | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [accountTimezone, setAccountTimezone] = useState<string | null>(null)
+  const [now, setNow] = useState(() => Date.now())
 
   const visibleRef = useRef(visible)
   visibleRef.current = visible
@@ -136,6 +138,16 @@ export function RemindersWorkspace({
   }, [visible, loadLoadedPages])
 
   useEffect(() => () => controllerRef.current?.abort(), [])
+
+  // Re-derive statuses while visible so a reminder flips to "Due now" at
+  // its scheduled time and to "Overdue" after the grace window, without
+  // needing a refetch or remount.
+  useEffect(() => {
+    if (!visible) return
+    setNow(Date.now())
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000)
+    return () => window.clearInterval(timer)
+  }, [visible])
 
   // Account timezone once, for new-reminder defaults.
   useEffect(() => {
@@ -368,8 +380,8 @@ export function RemindersWorkspace({
         <>
           <ul className="reminders-list">
             {list.items.map(reminder => {
-              const status = reminderStatus(reminder)
-              const chip = statusChip(reminder)
+              const status = reminderStatus(reminder, now)
+              const chip = statusChip(reminder, now)
               const busy = busyId === reminder.id
               const locked = busyId !== null
               return (
