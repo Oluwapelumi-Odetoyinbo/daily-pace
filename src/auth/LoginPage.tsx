@@ -99,7 +99,8 @@ export function LoginPage() {
             <button className="welcome-action welcome-action-primary auth-submit" type="submit" disabled={submitting}>{submitting ? 'Logging in…' : 'Log in'}</button>
             {error && <p className="auth-error" role="alert">{error}</p>}
             {state?.localSignOut && <p className="login-feedback" role="status">Signed out on this browser. Server sign-out could not be confirmed.</p>}
-            <div role="status">{state?.resetComplete && <p className="login-feedback">{liveAuthConfigured ? 'Password updated. Log in with your new password.' : 'Demo password reset complete.'}</p>}</div>
+            <div role="status">{state?.verified && <p className="login-feedback">Email verified. Log in to access your dashboard.</p>}
+            {state?.resetComplete && <p className="login-feedback">{liveAuthConfigured ? 'Password updated. Log in with your new password.' : 'Demo password reset complete.'}</p>}</div>
           </form>
 
           <p className="login-footer">New to Daily Pace? <Link className="auth-text-action" to="/register">Create an account</Link></p>

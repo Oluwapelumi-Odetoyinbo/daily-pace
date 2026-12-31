@@ -25,6 +25,14 @@ export function VerifyEmailPage({ recovery = false }: { recovery?: boolean }) {
   const expired = challenge !== null && now >= challenge.expiresAt
 
   useEffect(() => {
+    if (!verified) return
+    const timer = window.setTimeout(() => {
+      navigate('/login', { replace: true, state: { email: challenge?.email, verified: true } })
+    }, 2500)
+    return () => window.clearTimeout(timer)
+  }, [verified, challenge?.email, navigate])
+
+  useEffect(() => {
     if (verified) return
     const timer = window.setInterval(() => setNow(Date.now()), 1000)
     return () => window.clearInterval(timer)
@@ -101,8 +109,8 @@ export function VerifyEmailPage({ recovery = false }: { recovery?: boolean }) {
     return (
       <AuthLayout
         layout="success"
-        title="Email verified"
-        intro="You’re all set. You can now continue to log in."
+        title="Welcome to Daily Pace"
+        intro="Email verified — you’re all set. Taking you to log in…"
         artwork={<img className="auth-email-illustration auth-email-illustration-success" src={emailIllustration} width={1677} height={938} alt="" />}
       >
         <div className="auth-success-status">
@@ -112,7 +120,7 @@ export function VerifyEmailPage({ recovery = false }: { recovery?: boolean }) {
             <p className="text-sm [overflow-wrap:anywhere]">{email}</p>
           </div>
         </div>
-        <Link className="welcome-action welcome-action-primary auth-submit auth-success-continue w-full" to="/login" state={{ email }}>Continue to log in</Link>
+        <Link className="welcome-action welcome-action-primary auth-submit auth-success-continue w-full" to="/login" state={{ email, verified: true }}>Continue to log in now</Link>
         {!liveAuthConfigured && <p className="auth-demo">Demo verification. No email was sent.</p>}
       </AuthLayout>
     )
