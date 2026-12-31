@@ -4,6 +4,7 @@ import { StrictMode, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation, useParams } from 'react-router'
 import { WelcomePage } from './WelcomePage'
+import { Brand } from './Brand'
 import { DashboardPage } from './DashboardPage'
 import { CategoryPage } from './CategoryPage'
 import { RecoveryPage } from './auth/RecoveryPage'
@@ -54,10 +55,10 @@ function DeepLinkRoute({ view, param }: { view: string; param?: string }) {
 function SessionLoadingPage() {
   return (
     <main className="grid min-h-dvh place-items-center p-6" aria-busy="true">
-      <div className="w-full max-w-md rounded-card bg-surface p-8 text-center">
-        <p className="font-display text-2xl font-extrabold tracking-tight">Daily Pace</p>
-        <p className="mt-3 text-muted" role="status">Restoring your session…</p>
+      <div className="animate-pulse">
+        <Brand />
       </div>
+      <p className="sr-only" role="status">Restoring your session…</p>
     </main>
   )
 }
