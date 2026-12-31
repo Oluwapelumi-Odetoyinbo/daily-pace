@@ -1,10 +1,10 @@
 # Daily Pace persistent web sign-in
 
-**Status** · Proposal only. The web app currently uses **bearer tokens** (`/api/auth/login`, `/api/auth/refresh`, `/api/auth/logout`) with in-memory credentials, not `/api/web-session`.
+**Status** · Implemented in the frontend (Batch 8). The web app signs in with `POST /api/web-session` (HttpOnly cookie), restores on startup with `GET /api/web-session` before route guards redirect, sends the in-memory CSRF token as `X-CSRF-Token` on writes, and signs out with `DELETE /api/web-session`. API requests are same-origin `/api/*` (Vercel rewrite in production, Vite proxy in dev); no auth tokens are kept in JavaScript or web storage. Authenticated end-to-end verification (login, refresh, reopen, expiry) is still a manual QA step.
 
-The notes below describe a possible future same-origin cookie session. They are **not** what the frontend ships today.
+The original proposal below is retained for context; where it differs from the shipped backend contract, the backend contract wins.
 
-The proposal below is retained for context.
+
 
 ## Goal
 

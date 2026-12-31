@@ -1,6 +1,5 @@
 import { useSyncExternalStore } from 'react'
 
-type Tokens = { accessToken: string; refreshToken: string; expiresIn: number }
 export type AccountProfile = {
   id: string
   firstName: string
@@ -11,6 +10,8 @@ export type AccountProfile = {
   nickname?: string | null
   profilePictureUrl?: string | null
 }
+
+type WebSession = { profile: AccountProfile; csrfToken: string; expiresAt: string }
 
 export class ApiError extends Error {
   constructor(
@@ -23,32 +24,62 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Kept for compatibility with existing error copy. Cookie sessions have no
+ * client-side refresh step, so nothing throws this any more.
+ */
 export class SessionRefreshedError extends Error {}
 
-const railwayOrigin = 'https://daily-pace-backend-production.up.railway.app'
-const baseUrl = import.meta.env.VITE_API_BASE_URL?.trim() || railwayOrigin
+// Same-origin by default: production serves /api/* through the Vercel
+// rewrite to api.dailypace.com.ng, and Vite dev proxies /api the same way,
+// so the HttpOnly session cookie is first-party. VITE_API_BASE_URL may
+// still point at an explicit HTTPS API origin (cross-site cookie; the
+// backend must then allow credentialed CORS for this origin).
+const apiBaseOverride = import.meta.env.VITE_API_BASE_URL?.trim() || ''
 export const liveAuthConfigured = import.meta.env.MODE !== 'demo'
 
-type RequestOptions = { body?: object; token?: string; method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; image?: boolean; signal?: AbortSignal; parse?: (text: string) => unknown; serialize?: (body: object) => string }
+type RequestOptions = { body?: object; method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'; image?: boolean; signal?: AbortSignal; parse?: (text: string) => unknown; serialize?: (body: object) => string }
 const retryDeadlines = new Map<string, number>()
+
+// Session state. The session cookie itself is HttpOnly and never visible
+// to JavaScript; only the profile and the session-bound CSRF token are
+// held, in memory only — nothing auth-related is persisted in web storage.
+let profile: AccountProfile | null = null
+let csrfToken: string | null = null
+let generation = 0
+export type SessionStatus = 'initializing' | 'ready' | 'error'
+let sessionStatus: SessionStatus = liveAuthConfigured ? 'initializing' : 'ready'
+let restorePromise: Promise<void> | null = null
+const listeners = new Set<() => void>()
+
+function notify() {
+  for (const listener of listeners) listener()
+}
 
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   if (!liveAuthConfigured) throw new Error('API requests are disabled in demo mode')
-  const { body, token, method = 'POST' } = options
+  const { body, method = 'POST' } = options
   const retryKey = method + path
   const deadline = retryDeadlines.get(retryKey) ?? 0
   if (deadline > Date.now()) throw new ApiError(429, String(Math.ceil((deadline - Date.now()) / 1000)))
   retryDeadlines.delete(retryKey)
-  const origin = new URL(baseUrl)
-  if (origin.protocol !== 'https:' || origin.href !== `${origin.origin}/`) {
-    throw new Error('VITE_API_BASE_URL must be an HTTPS origin')
+  let url = path
+  if (apiBaseOverride) {
+    const origin = new URL(apiBaseOverride)
+    if (origin.protocol !== 'https:' || origin.href !== `${origin.origin}/`) {
+      throw new Error('VITE_API_BASE_URL must be an HTTPS origin')
+    }
+    url = `${origin.origin}${path}`
   }
   const headers = new Headers({ Accept: options.image ? 'image/png' : 'application/json' })
   const multipart = body instanceof FormData
   if (body && !multipart) headers.set('Content-Type', 'application/json')
-  if (token) headers.set('Authorization', `Bearer ${token}`)
-  const response = await fetch(`${origin.origin}${path}`, {
+  // CSRF on every write, including empty-body POST/PUT/DELETE (mark-read,
+  // logout-all, ...). No Authorization header is ever sent.
+  if (method !== 'GET' && csrfToken) headers.set('X-CSRF-Token', csrfToken)
+  const response = await fetch(url, {
     method, headers, body: multipart ? body : body ? (options.serialize ?? JSON.stringify)(body) : undefined,
+    credentials: apiBaseOverride ? 'include' : 'same-origin',
     cache: 'no-store', redirect: 'error', signal: options.signal
       ? AbortSignal.any([options.signal, AbortSignal.timeout(15_000)])
       : AbortSignal.timeout(15_000),
@@ -83,13 +114,6 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   return options.parse ? options.parse(await response.text()) as T : response.json() as Promise<T>
 }
 
-let profile: AccountProfile | null = null
-let tokens: Tokens | null = null
-let generation = 0
-let refresh: Promise<Tokens> | null = null
-let accessExpiresAt = 0
-const listeners = new Set<() => void>()
-
 // Session-end hooks (e.g. disabling this device's push subscription for the
 // account) run before the session is torn down where possible. They are
 // best-effort: sign-out waits only briefly and never blocks on failure.
@@ -112,18 +136,23 @@ async function runSessionEndHooks(account: AccountProfile) {
 
 export function setProfile(value: AccountProfile | null) {
   profile = value
-  for (const listener of listeners) listener()
+  notify()
+}
+
+function clearLocalSession() {
+  generation += 1
+  csrfToken = null
+  sessionStatus = 'ready'
+  profile = null
+  notify()
 }
 
 export function clearSession() {
-  // Involuntary session end (refresh/401 failure, password change, ...):
-  // hooks start synchronously so their authenticated requests are issued
-  // before the tokens are dropped, but clearing never waits for them.
+  // Involuntary session end (401, password change, ...): hooks start
+  // synchronously, but clearing never waits for them. The cookie is
+  // server-owned; only the in-memory profile/CSRF are dropped here.
   if (profile) void runSessionEndHooks(profile).catch(() => {})
-  generation += 1
-  tokens = null
-  refresh = null
-  setProfile(null)
+  clearLocalSession()
 }
 
 function subscribe(listener: () => void) {
@@ -135,50 +164,69 @@ export function useAccount() {
   return useSyncExternalStore(subscribe, () => profile)
 }
 
-function refreshOnce(current: Tokens, session: number) {
-  if (session !== generation || !tokens) throw new Error('Session ended')
-  if (tokens !== current) return Promise.resolve(tokens)
-  refresh ??= request<Tokens>('/api/auth/refresh', { body: { refreshToken: current.refreshToken } })
-    .then(next => {
-      if (session === generation) {
-        tokens = next
-        accessExpiresAt = Date.now() + next.expiresIn * 1000
+export function useSessionStatus(): SessionStatus {
+  return useSyncExternalStore(subscribe, () => sessionStatus)
+}
+
+function applyWebSession(session: WebSession) {
+  if (!session?.profile || typeof session.csrfToken !== 'string' || !session.csrfToken) {
+    throw new Error('Unexpected session response')
+  }
+  csrfToken = session.csrfToken
+  profile = session.profile
+  sessionStatus = 'ready'
+  notify()
+}
+
+/**
+ * Restore the cookie session on startup. Idempotent and coalesced:
+ * concurrent calls share one request, and once ready it does not refetch.
+ * 401 means signed out (ready, no profile). Network/5xx leaves status
+ * 'error' so callers can offer retry — calling again retries. Never
+ * rejects; the status carries the outcome.
+ */
+export function restoreSession(): Promise<void> {
+  if (!liveAuthConfigured) {
+    sessionStatus = 'ready'
+    return Promise.resolve()
+  }
+  if (restorePromise) return restorePromise
+  if (sessionStatus === 'ready') return Promise.resolve()
+  const session = generation
+  sessionStatus = 'initializing'
+  notify()
+  restorePromise = (async () => {
+    try {
+      const restored = await request<WebSession>('/api/web-session', { method: 'GET' })
+      if (session !== generation) return
+      applyWebSession(restored)
+    } catch (error) {
+      if (session !== generation) return
+      if (error instanceof ApiError && error.status === 401) {
+        csrfToken = null
+        profile = null
+        sessionStatus = 'ready'
+      } else {
+        sessionStatus = 'error'
       }
-      return next
-    })
-    .catch(error => {
-      if (session === generation && !(error instanceof ApiError && error.status === 429)) clearSession()
-      throw error
-    })
-    .finally(() => {
-      if (session === generation) refresh = null
-    })
-  return refresh
+      notify()
+    } finally {
+      restorePromise = null
+    }
+  })()
+  return restorePromise
 }
 
 export async function accountRequest<T>(path: string, options: RequestOptions = { method: 'GET' }) {
   const session = generation
-  if (!tokens) throw new Error('Session ended')
-  const current = Date.now() >= accessExpiresAt - 5_000 ? await refreshOnce(tokens, session) : tokens
-  if (session !== generation) throw new Error('Session ended')
-  async function send(token: string) {
-    const value = await request<T>(path, { ...options, token })
+  if (!profile) throw new Error('Session ended')
+  try {
+    const value = await request<T>(path, options)
     if (session !== generation) throw new Error('Session ended')
     return value
-  }
-  try {
-    return await send(current.accessToken)
   } catch (error) {
-    if (!(error instanceof ApiError) || error.status !== 401) throw error
-    const next = await refreshOnce(current, session)
-    if (session !== generation) throw new Error('Session ended')
-    if (options.method !== 'GET') throw new SessionRefreshedError()
-    try {
-      return await send(next.accessToken)
-    } catch (retryError) {
-      if (session === generation && retryError instanceof ApiError && retryError.status === 401) clearSession()
-      throw retryError
-    }
+    if (session === generation && error instanceof ApiError && error.status === 401) clearSession()
+    throw error
   }
 }
 
@@ -189,32 +237,32 @@ export async function signIn(email: string, password: string) {
   clearSession()
   const session = generation
   try {
-    const next = await request<Tokens>('/api/auth/login', { body: { email, password } })
+    const created = await request<WebSession>('/api/web-session', { body: { email, password } })
     if (session !== generation) return false
-    tokens = next
-    accessExpiresAt = Date.now() + next.expiresIn * 1000
-    const account = await accountRequest<AccountProfile>('/api/auth/me').catch(() => { throw new Error('Could not load account profile') })
-    if (session !== generation) return false
-    setProfile(account)
+    applyWebSession(created)
     return true
   } catch (error) {
-    if (session === generation) await signOut()
+    if (session === generation) {
+      csrfToken = null
+      profile = null
+      sessionStatus = 'ready'
+      notify()
+    }
     throw error
   }
 }
 
 export async function signOut() {
-  const pending = refresh
-  const current = tokens
-  // Disable account-bound device state (push) while the token still works;
-  // bounded and failure-tolerant so logout is never blocked.
+  // Disable account-bound device state (push) while the cookie session
+  // still works; bounded and failure-tolerant so logout is never blocked.
   if (profile) await runSessionEndHooks(profile)
-  clearSession()
+  let confirmed = true
   try {
-    const latest = pending ? await pending : current
-    if (latest) await request<void>('/api/auth/logout', { body: { refreshToken: latest.refreshToken } })
-    return true
+    if (liveAuthConfigured) await request<void>('/api/web-session', { method: 'DELETE' })
   } catch {
-    return false
+    confirmed = false
   }
+  // Hooks already ran above; don't run them twice.
+  clearLocalSession()
+  return confirmed
 }

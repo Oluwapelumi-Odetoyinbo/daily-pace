@@ -2,7 +2,7 @@ import { type FormEvent, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { AuthLayout } from './AuthLayout'
 import { startDemoChallenge } from './demoVerification'
-import { clearSession, liveAuthConfigured, request } from './session'
+import { liveAuthConfigured, request, signOut } from './session'
 import { clearResetGrant, failureMessage, resetToken } from './accountFlows'
 
 export function RecoveryPage({ reset = false, verification = false }: { reset?: boolean; verification?: boolean }) {
@@ -47,7 +47,9 @@ export function RecoveryPage({ reset = false, verification = false }: { reset?: 
           return
         }
         await request<void>('/api/auth/reset-password', { body: { resetToken: token, newPassword: data.get('password'), confirmPassword: data.get('confirmation') } })
-        clearSession()
+        // End any cookie session in this browser too, so a refresh
+        // cannot restore it after the reset. Best-effort, never throws.
+        await signOut()
         clearResetGrant()
       }
       navigate('/login', { replace: true, state: { email: state.email, resetComplete: true } })

@@ -5,7 +5,7 @@ import { SwitchToggle } from '../components/ui/SwitchToggle'
 import './profile.css'
 import { type ProfileSection } from './ProfileLayout'
 import { failureMessage } from './accountFlows'
-import { accountRequest, ApiError, clearSession, setProfile, signOut, type AccountProfile } from './session'
+import { accountRequest, ApiError, setProfile, signOut, type AccountProfile } from './session'
 import { SkeletonBar, SkeletonSection } from '../Skeleton'
 import { DeviceNotifications } from '../notifications/DeviceNotifications'
 import { disablePushForLogout } from '../notifications/push'
@@ -269,9 +269,14 @@ export function AccountSettings({ profile, visible, active, onSelect, onRegionCh
       return
     }
     void save(async () => {
-      await accountRequest<void>('/api/auth/change-password', { method: 'POST', body: Object.fromEntries(data) })
+      // A successful change revokes every session server-side, so remove
+      // this device's push registration first while the session works.
+      // (If the change then fails, device notifications can be re-enabled
+      // in settings.) signOut also DELETEs the web session to clear the
+      // cookie; that is best-effort if the server already revoked it.
       await disablePushForLogout(profile.id)
-      clearSession()
+      await accountRequest<void>('/api/auth/change-password', { method: 'POST', body: Object.fromEntries(data) })
+      await signOut()
       navigate('/login', { replace: true, state: { email: profile.email, resetComplete: true } })
     })
   }
@@ -547,11 +552,12 @@ export function AccountSettings({ profile, visible, active, onSelect, onRegionCh
             <button className="auth-text-action" disabled={pending} onClick={() => {
               if (!window.confirm('Log out of Daily Pace on every device, including this one?')) return
               void save(async () => {
-                // Remove this device's push registration while the token
+                // Remove this device's push registration while the session
                 // still works; never blocks the logout itself.
                 await disablePushForLogout(profile.id)
                 await accountRequest<void>('/api/auth/logout-all', { method: 'POST' })
-                clearSession()
+                // Also end this browser's cookie session.
+                await signOut()
                 navigate('/login', { replace: true })
               })
             }}>Log out of all devices</button>

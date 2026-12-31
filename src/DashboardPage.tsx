@@ -7,7 +7,7 @@ import {
 import { Fragment, type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import './dashboard.css'
-import { type AccountProfile } from './auth/session'
+import { accountRequest, signOut as endSession, type AccountProfile } from './auth/session'
 import { AccountSettings } from './auth/AccountSettings'
 import { ProfileLayout, type ProfileSection } from './auth/ProfileLayout'
 import { ExpenseWorkspace } from './expenses/ExpenseWorkspace'
@@ -232,7 +232,19 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
 
   function signOut(everywhere = false) {
     modal.current?.close()
-    navigate('/login', { state: { email, signedOutEverywhere: everywhere } })
+    if (!profile) {
+      // Demo dashboard: no server session to end.
+      navigate('/login', { state: { email, signedOutEverywhere: everywhere } })
+      return
+    }
+    void (async () => {
+      // Log out everywhere first while the cookie session still works,
+      // then end this browser's session (hooks disable push, then
+      // DELETE /api/web-session clears the cookie).
+      if (everywhere) await accountRequest<void>('/api/auth/logout-all', { method: 'POST' }).catch(() => {})
+      const confirmed = await endSession()
+      navigate('/login', { replace: true, state: { email, signedOutEverywhere: everywhere, localSignOut: !confirmed } })
+    })()
   }
 
   function requestLiveExpense(categoryId?: string) {

@@ -10,7 +10,7 @@ import { RecoveryPage } from './auth/RecoveryPage'
 import { LoginPage } from './auth/LoginPage'
 import { RegisterPage } from './auth/RegisterPage'
 import { VerifyEmailPage } from './auth/VerifyEmailPage'
-import { type AccountProfile, useAccount } from './auth/session'
+import { restoreSession, type AccountProfile, useAccount, useSessionStatus } from './auth/session'
 import './theme.css'
 import './welcome.css'
 import './auth/auth.css'
@@ -51,19 +51,60 @@ function DeepLinkRoute({ view, param }: { view: string; param?: string }) {
   return <Navigate to={`/dashboard${search}`} replace />
 }
 
+function SessionLoadingPage() {
+  return (
+    <main className="grid min-h-dvh place-items-center p-6" aria-busy="true">
+      <div className="w-full max-w-md rounded-card bg-surface p-8 text-center">
+        <p className="font-display text-2xl font-extrabold tracking-tight">Daily Pace</p>
+        <p className="mt-3 text-muted" role="status">Restoring your session…</p>
+      </div>
+    </main>
+  )
+}
+
+function SessionErrorPage() {
+  return (
+    <main className="grid min-h-dvh place-items-center p-6">
+      <div className="w-full max-w-md rounded-card bg-surface p-8 text-center">
+        <h1 className="font-display text-2xl font-extrabold tracking-tight">We couldn’t restore your session</h1>
+        <p className="mt-3 text-muted">Check your connection and try again. You have not been signed out.</p>
+        <button
+          className="welcome-action welcome-action-primary mt-8 w-fit px-7"
+          type="button"
+          onClick={() => { void restoreSession() }}
+        >
+          Try again
+        </button>
+      </div>
+    </main>
+  )
+}
+
 function ProtectedPage({ render }: { render: (profile: AccountProfile) => ReactNode }) {
   const account = useAccount()
+  const status = useSessionStatus()
   const location = useLocation()
   if (account) return render(account)
+  // Wait for the cookie-session restore before deciding signed-out, so a
+  // refresh or deep link does not bounce through login.
+  if (status === 'initializing') return <SessionLoadingPage />
+  if (status === 'error') return <SessionErrorPage />
   return <Navigate to="/login" replace state={{ returnTo: safeReturnPath(location.pathname + location.search + location.hash) }} />
 }
 
 function LoginRoute() {
   const account = useAccount()
+  const status = useSessionStatus()
   const { state } = useLocation()
   if (account) return <Navigate to={safeReturnPath(state?.returnTo)} replace />
+  if (status === 'initializing') return <SessionLoadingPage />
+  // On restore error the login form still renders; signing in replaces
+  // whatever session state the failed restore could not confirm.
   return <LoginPage />
 }
+
+// Restore the HttpOnly cookie session once at startup (no-op in demo mode).
+void restoreSession()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
