@@ -19,6 +19,7 @@ export function failureMessage(error: unknown, invalid = 'Check the details and 
       const fields = Object.values(error.fields).flat().filter(message => typeof message === 'string')
       return fields.join(' ') || error.detail || invalid
     }
+    if (error.status === 403) return 'This address isn’t allowed to sign in. Open dailypace.com.ng and try again.'
     if (error.status === 409) return conflict
     if (error.status === 429) return 'Too many attempts. Wait before trying again.'
     if (error.status === 413) return 'That image exceeds the upload limits.'

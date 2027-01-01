@@ -34,6 +34,8 @@ export function LoginPage() {
         setError(failure.status === 400
           ? Object.values(failure.fields).flat().join(' ') || 'Check your email and password and try again.'
           : 'Couldn’t sign in. Check your email and password.')
+      } else if (failure instanceof ApiError && failure.status === 403) {
+        setError('Sign-in isn’t allowed from this address. Open dailypace.com.ng and log in there.')
       } else if (failure instanceof ApiError && failure.status === 429) {
         setError('Too many sign-in attempts. Wait before trying again.')
       } else {
