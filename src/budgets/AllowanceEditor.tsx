@@ -10,6 +10,16 @@ import {
 import { usePlanDate } from './usePlanDate'
 import { SkeletonBar, SkeletonSection } from '../Skeleton'
 
+// Money must go as an exact JSON number, like expenses/savings: the backend
+// rejects a string dailyAmount and reports the whole request as missing.
+function serializeAllowance(body: object) {
+  const entries = Object.entries(body as Record<string, unknown>).map(([key, value]) =>
+    key === 'dailyAmount' && typeof value === 'string'
+      ? `${JSON.stringify(key)}:${value}`
+      : `${JSON.stringify(key)}:${JSON.stringify(value)}`)
+  return `{${entries.join(',')}}`
+}
+
 function allowanceDraft(value: AllowanceConfiguration, currency: Currency) {
   return { mode: value.mode, currency: value.currency ?? currency, amount: value.dailyAmount ?? '', rollover: value.rolloverEnabled }
 }
@@ -119,6 +129,7 @@ export function AllowanceEditor({ active, currency, timezone, financeRevision, o
         method: 'PUT',
         body: { mode, currency: mode === 'none' ? null : draft.currency, dailyAmount: amount,
           rolloverEnabled: mode !== 'none' && draft.rollover },
+        serialize: serializeAllowance,
       })
       const unchanged = JSON.stringify(result) === JSON.stringify(settings)
       setSettings(result)
