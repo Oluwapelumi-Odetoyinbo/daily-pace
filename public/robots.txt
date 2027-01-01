@@ -1,0 +1,18 @@
+User-agent: *
+Allow: /
+
+Disallow: /dashboard
+Disallow: /expenses
+Disallow: /categories
+Disallow: /notifications
+Disallow: /savings/
+Disallow: /reminders/
+Disallow: /demo/
+Disallow: /verify-email
+Disallow: /verify-reset-code
+Disallow: /reset-password
+Disallow: /forgot-password
+Disallow: /request-verification
+Disallow: /api/
+
+Sitemap: https://dailypace.com.ng/sitemap.xml
