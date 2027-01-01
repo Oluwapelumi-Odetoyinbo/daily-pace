@@ -77,13 +77,25 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   // CSRF on every write, including empty-body POST/PUT/DELETE (mark-read,
   // logout-all, ...). No Authorization header is ever sent.
   if (method !== 'GET' && csrfToken) headers.set('X-CSRF-Token', csrfToken)
-  const response = await fetch(url, {
-    method, headers, body: multipart ? body : body ? (options.serialize ?? JSON.stringify)(body) : undefined,
-    credentials: apiBaseOverride ? 'include' : 'same-origin',
-    cache: 'no-store', redirect: 'error', signal: options.signal
-      ? AbortSignal.any([options.signal, AbortSignal.timeout(15_000)])
-      : AbortSignal.timeout(15_000),
-  })
+  // Manual timeout: AbortSignal.timeout/any are missing in older Safari,
+  // where they threw before the request was even sent (login failed there
+  // while working in Chrome).
+  const controller = new AbortController()
+  const timer = window.setTimeout(() => controller.abort(), 15_000)
+  const forwardAbort = () => controller.abort()
+  if (options.signal?.aborted) controller.abort()
+  else options.signal?.addEventListener('abort', forwardAbort, { once: true })
+  let response: Response
+  try {
+    response = await fetch(url, {
+      method, headers, body: multipart ? body : body ? (options.serialize ?? JSON.stringify)(body) : undefined,
+      credentials: apiBaseOverride ? 'include' : 'same-origin',
+      cache: 'no-store', redirect: 'error', signal: controller.signal,
+    })
+  } finally {
+    window.clearTimeout(timer)
+    options.signal?.removeEventListener('abort', forwardAbort)
+  }
   if (!response.ok) {
     const retryAfter = response.headers.get('Retry-After')
     if (response.status === 429 && retryAfter) {
