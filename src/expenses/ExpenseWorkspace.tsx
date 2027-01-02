@@ -26,7 +26,7 @@ const pageSize = 20
 type Preferences = { currency: Currency; timezone: string }
 type Editor = 'new' | FinanceRecord
 
-export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, transactions = false, kind: workspaceKind = 'expense', historyRequest = 0, financeRevision = 0, onRecordChange }: {
+export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, transactions = false, kind: workspaceKind = 'expense', historyRequest = 0, financeRevision = 0, onRecordChange, filterRequest }: {
   visible: boolean
   editorRequest?: { categoryId?: string }
   clearEditorRequest?: () => void
@@ -35,6 +35,7 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
   historyRequest?: number
   financeRevision?: number
   onRecordChange?: () => void
+  filterRequest?: { categoryId: string; from: string; to: string; currency: string; type: RecordKind; nonce: number } | null
 }) {
   const headingId = useId()
   const editorId = useId()
@@ -77,6 +78,7 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
   const historyHeading = useRef<HTMLHeadingElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const handledHistory = useRef(historyRequest)
+  const handledFilter = useRef(0)
   const query = new URLSearchParams({ Page: String(page), PageSize: String(pageSize) })
   for (const [key, value] of Object.entries(filters)) if (value) query.set(key, value)
   const listQuery = query.toString()
@@ -148,6 +150,19 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
       setEditorCollapsed(true)
     }
   }, [historyRequest])
+
+  // Analytics category drill-down: apply the same filters to history once.
+  useEffect(() => {
+    if (!filterRequest || filterRequest.nonce === handledFilter.current) return
+    handledFilter.current = filterRequest.nonce
+    setFilters({
+      ...emptyFilters,
+      From: filterRequest.from, To: filterRequest.to,
+      CategoryId: filterRequest.categoryId, Currency: filterRequest.currency,
+      Type: filterRequest.type,
+    })
+    setPage(1)
+  }, [filterRequest])
 
   useEffect(() => {
     if (editorRequest && !pending) {

@@ -20,6 +20,7 @@ import { NotificationsWorkspace, type NotificationAction, type NotificationsHead
 import { readUnreadBadge, type UnreadBadge } from './notifications/notificationsApi'
 import { markPushReregistrationPending, preparePush, reconcilePush } from './notifications/push'
 import { RemindersWorkspace } from './reminders/RemindersWorkspace'
+import { AnalyticsWorkspace, type AnalyticsDrillDown } from './analytics/AnalyticsWorkspace'
 
 const categories = { Food: Utensils, Transport: Car, Gifts: Gift, Health: Heart, Groceries: ShoppingCart, 'Airtime & Data': Wifi, Other: CreditCard }
 type Category = keyof typeof categories
@@ -127,6 +128,7 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
   const [allowanceFrom, setAllowanceFrom] = useState<'Home' | 'Budgets'>('Home')
   const [liveExpenseRequest, setLiveExpenseRequest] = useState<{ categoryId?: string }>()
   const [expenseHistoryRequest, setExpenseHistoryRequest] = useState(0)
+  const [transactionFilterRequest, setTransactionFilterRequest] = useState<(AnalyticsDrillDown & { nonce: number }) | null>(null)
   const [homeSourceId, setHomeSourceId] = useState('')
   const [financeRevision, setFinanceRevision] = useState(0)
   const [liveIncomeRequest, setLiveIncomeRequest] = useState<{ categoryId?: string }>()
@@ -651,7 +653,7 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
           historyRequest={expenseHistoryRequest}
           onRecordChange={refreshFinance}
           clearEditorRequest={() => setLiveExpenseRequest(undefined)} />}
-        {profile && <ExpenseWorkspace visible={section === 'Transactions'} transactions financeRevision={financeRevision} onRecordChange={refreshFinance} />}
+        {profile && <ExpenseWorkspace visible={section === 'Transactions'} transactions financeRevision={financeRevision} onRecordChange={refreshFinance} filterRequest={transactionFilterRequest} />}
         {section === 'Transactions' && !profile && <section className="dash-expenses">
           <p className="text-muted">Sign in to see your transaction history.</p>
           <button className="auth-text-action" type="button" onClick={() => navigate('/login')}>Log in</button>
@@ -662,7 +664,8 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
             <ExpenseList expenses={expenses} money={formatMoney} />
           </section>
         )}
-        {section === 'Insights' && profile && <section className="dash-expenses"><p className="text-muted">Spending insights are coming soon.</p></section>}
+        {profile && <AnalyticsWorkspace visible={section === 'Insights'} financeRevision={financeRevision}
+          onDrillDown={request => { setTransactionFilterRequest({ ...request, nonce: Date.now() }); selectSection('Transactions') }} />}
         {profile && <ExpenseWorkspace kind="income" visible={section === 'Income'} editorRequest={liveIncomeRequest} financeRevision={financeRevision} onRecordChange={refreshFinance}
           clearEditorRequest={() => setLiveIncomeRequest(undefined)} />}
         {section === 'Income' && !profile && <section className="dash-expenses">
