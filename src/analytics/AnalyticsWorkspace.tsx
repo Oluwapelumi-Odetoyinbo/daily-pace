@@ -216,17 +216,11 @@ export function AnalyticsWorkspace({ visible, financeRevision, onDrillDown }: {
               </label>
             </>
           )}
-          <label>Currency
-            <select value={currency ?? 'NGN'} disabled={!currency}
-              onChange={event => setCurrency(event.currentTarget.value as Currency)}>
-              {currencies.map(code => <option key={code} value={code}>{code}</option>)}
-            </select>
-          </label>
         </div>
         <p className="analytics-range" role={rangeError ? 'alert' : undefined}>
           {rangeError || `${formatDate(range.from, true)} – ${formatDate(range.to, true)}${currency ? ` · ${currency}` : ''}`}
           {!rangeError && summary?.otherCurrenciesPresent
-            ? ' · Other currencies have records in this period.' : ''}
+            ? ' · Other currencies recorded too' : ''}
         </p>
       </div>
 
@@ -377,15 +371,14 @@ function TrendsCard({ trends, error, loading, interval, intervalLocked, onInterv
             {selected && (
               <p className="analytics-period-detail" role="status">
                 <strong>{periodRange(selected)}</strong>
-                {' · '}Income {formatExpenseAmount(selected.totalIncome, trends.currency)}
-                {' · '}Expenses {formatExpenseAmount(selected.totalExpenses, trends.currency)}
-                {' · '}Net{' '}
+                {' · In '}{formatExpenseAmount(selected.totalIncome, trends.currency)}
+                {' · Out '}{formatExpenseAmount(selected.totalExpenses, trends.currency)}
+                {' · Net '}
                 <span data-negative={minorUnits(selected.netRecordedAmount) < 0n || undefined}>
                   {formatSignedAmount(selected.netRecordedAmount, trends.currency)}
                 </span>
               </p>
             )}
-            {maxUnits === 0n && <p className="analytics-note">Nothing recorded in this period yet.</p>}
             <details className="analytics-table">
               <summary>Chart data as a table</summary>
               <table>

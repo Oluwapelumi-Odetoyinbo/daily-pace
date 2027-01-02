@@ -170,10 +170,12 @@
   align-items: stretch;
   gap: 2px;
   overflow-x: auto;
+  justify-content: center;
   padding-bottom: 0.25rem;
 }
 .analytics-column {
   flex: 1 0 1.15rem;
+  max-width: 3.25rem;
   min-width: 0;
   display: grid;
   grid-template-rows: 9rem 0.55rem 1.1rem;
@@ -201,8 +203,9 @@
 .analytics-net-dot[data-negative] { background: light-dark(#a83820, #ffb9a8); }
 .analytics-column-label { font-size: 0.68rem; font-weight: 650; white-space: nowrap; }
 .analytics-period-detail {
-  margin-top: 0.6rem;
-  font-size: 0.9rem;
+  margin-top: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--pace-muted);
   font-variant-numeric: tabular-nums;
 }
 .analytics-period-detail span[data-negative] { color: light-dark(#a83820, #ffb9a8); font-weight: 750; }
