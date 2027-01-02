@@ -48,11 +48,9 @@
   padding: 1.1rem 1.15rem;
   border: 0;
   border-radius: var(--radius-card);
-  background:
-    radial-gradient(ellipse at 100% 0%, #3d8f64 0%, transparent 52%),
-    linear-gradient(168deg, #1c4a36, #10281e 68%);
-  box-shadow: 0 .85rem 1.8rem rgb(17 46 34 / 14%);
-  color: #f5faef;
+  background: var(--pace-surface);
+  box-shadow: 0 .45rem 1.3rem rgb(17 46 34 / 6%);
+  color: var(--pace-ink);
   font: inherit;
   text-align: start;
   cursor: pointer;
