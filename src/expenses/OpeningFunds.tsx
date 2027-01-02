@@ -5,6 +5,7 @@ import { planDate, planMoney } from '../budgets/spendingPlanApi'
 import { currencies, decimalAmountFromInput, serializeExpense, type Currency } from './expenseApi'
 import { openingFundPath, openingFundsPath, parseFundingAmounts, readOpeningFunds, type FundingBalance } from './fundingApi'
 import { SkeletonBar, SkeletonSection } from '../Skeleton'
+import { AllocationBar } from './FundingSourceDetail'
 
 type OpeningDraft = { clientSubmissionId: string; label: string; currency: Currency; amount: string; effectiveOn: string }
 
@@ -151,7 +152,18 @@ export function OpeningFunds({ active, currency, today, revision, onChange }: {
     }}>
       {editor && <form className="expense-editor" key={existing?.source.id ?? 'new'} onSubmit={submit}>
         <h2 id={title}>{existing ? existing.label : 'Add opening funds'}</h2>
-        {existing && <p>{planMoney(existing.remaining, existing.currency)} remaining · {planMoney(existing.reserved, existing.currency)} reserved · {planMoney(existing.unallocated, existing.currency)} unallocated</p>}
+        {existing && <>
+          <div className="funding-hero">
+            <p>Remaining</p>
+            <strong>{planMoney(existing.remaining, existing.currency)}</strong>
+            <span>of {planMoney(existing.amount, existing.currency)} recorded{existing.archived ? ' · Archived' : ''}</span>
+          </div>
+          <AllocationBar currency={existing.currency} segments={[
+            { key: 'spent', label: 'Spent', amount: existing.spent },
+            { key: 'reserved', label: 'Reserved for budgets', amount: existing.reserved },
+            { key: 'unallocated', label: 'Free to allocate', amount: existing.unallocated },
+          ]} />
+        </>}
         {error && <p className="auth-error" role="alert">{error}</p>}
         {!existing?.archived && <fieldset className="expense-fields" disabled={pending || Boolean(draft && !existing)}>
           <label>Label<input name="label" required defaultValue={existing?.label ?? draft?.label} /></label>

@@ -3,8 +3,9 @@ import { failureMessage } from '../auth/accountFlows'
 import { planMoney } from '../budgets/spendingPlanApi'
 import { readIncomeSource, type IncomeSourceSummary } from './expenseSources'
 import { SkeletonBar, SkeletonSection } from '../Skeleton'
+import { AllocationBar } from './FundingSourceDetail'
 
-export function IncomeSourceDetails({ id }: { id: string }) {
+export function IncomeSourceDetails({ id, onViewLinkedExpenses }: { id: string; onViewLinkedExpenses?: (incomeId: string) => void }) {
   const [summary, setSummary] = useState<IncomeSourceSummary>()
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
@@ -39,11 +40,19 @@ export function IncomeSourceDetails({ id }: { id: string }) {
         <h3>{summary.label}</h3>
         <dl>
           <div><dt>Recorded income</dt><dd>{planMoney(summary.incomeAmount, summary.currency)}</dd></div>
-          <div><dt>Linked spending</dt><dd>{planMoney(summary.allocatedSpent, summary.currency)}</dd></div>
-          <div><dt>Tracked remaining</dt><dd>{planMoney(summary.remaining, summary.currency)}</dd></div>
-          {summary.reserved != null && <div><dt>Reserved</dt><dd>{planMoney(summary.reserved, summary.currency)}</dd></div>}
-          {summary.unallocated != null && <div><dt>Unallocated</dt><dd>{planMoney(summary.unallocated, summary.currency)}</dd></div>}
+          <div><dt>Remaining</dt><dd>{planMoney(summary.remaining, summary.currency)}</dd></div>
         </dl>
+        <AllocationBar currency={summary.currency} segments={[
+          { key: 'spent', label: 'Spent', amount: summary.allocatedSpent },
+          ...(summary.reserved != null ? [{ key: 'reserved', label: 'Reserved for budgets', amount: summary.reserved }] : []),
+          ...(summary.unallocated != null ? [{ key: 'unallocated', label: 'Free to allocate', amount: summary.unallocated }] : []),
+        ]} />
+        <p className="text-muted">{Number(summary.expenseCount) || 0} linked {Number(summary.expenseCount) === 1 ? 'expense' : 'expenses'}</p>
+        {onViewLinkedExpenses && (
+          <button type="button" className="auth-text-action" onClick={() => onViewLinkedExpenses(id)}>
+            View linked expenses
+          </button>
+        )}
       </>}
     </section>
   )

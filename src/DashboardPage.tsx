@@ -133,7 +133,7 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
   const [allowanceFrom, setAllowanceFrom] = useState<'Home' | 'Budgets'>('Home')
   const [liveExpenseRequest, setLiveExpenseRequest] = useState<{ categoryId?: string }>()
   const [expenseHistoryRequest, setExpenseHistoryRequest] = useState(0)
-  const [transactionFilterRequest, setTransactionFilterRequest] = useState<(AnalyticsDrillDown & { nonce: number }) | null>(null)
+  const [transactionFilterRequest, setTransactionFilterRequest] = useState<((AnalyticsDrillDown | { incomeSourceId: string }) & { nonce: number }) | null>(null)
   const [homeSourceId, setHomeSourceId] = useState('')
   const [financeRevision, setFinanceRevision] = useState(0)
   // Keep Analytics mounted (state preserved) after its first visit, but
@@ -662,9 +662,9 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
 
         {profile && <ExpenseWorkspace visible={section === 'Expenses'} editorRequest={liveExpenseRequest}
           historyRequest={expenseHistoryRequest}
-          onRecordChange={refreshFinance}
+          onRecordChange={refreshFinance} onViewLinkedExpenses={incomeId => { setTransactionFilterRequest({ incomeSourceId: incomeId, nonce: Date.now() }); selectSection('Transactions') }}
           clearEditorRequest={() => setLiveExpenseRequest(undefined)} />}
-        {profile && <ExpenseWorkspace visible={section === 'Transactions'} transactions financeRevision={financeRevision} onRecordChange={refreshFinance} filterRequest={transactionFilterRequest} />}
+        {profile && <ExpenseWorkspace visible={section === 'Transactions'} transactions financeRevision={financeRevision} onRecordChange={refreshFinance} filterRequest={transactionFilterRequest} onViewLinkedExpenses={incomeId => { setTransactionFilterRequest({ incomeSourceId: incomeId, nonce: Date.now() }); selectSection('Transactions') }} />}
         {section === 'Transactions' && !profile && <section className="dash-expenses">
           <p className="text-muted">Sign in to see your transaction history.</p>
           <button className="auth-text-action" type="button" onClick={() => navigate('/login')}>Log in</button>
@@ -683,7 +683,7 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
               onDrillDown={request => { setTransactionFilterRequest({ ...request, nonce: Date.now() }); selectSection('Transactions') }} />
           </Suspense>
         )}
-        {profile && <ExpenseWorkspace kind="income" visible={section === 'Income'} editorRequest={liveIncomeRequest} financeRevision={financeRevision} onRecordChange={refreshFinance}
+        {profile && <ExpenseWorkspace kind="income" visible={section === 'Income'} editorRequest={liveIncomeRequest} financeRevision={financeRevision} onRecordChange={refreshFinance} onViewLinkedExpenses={incomeId => { setTransactionFilterRequest({ incomeSourceId: incomeId, nonce: Date.now() }); selectSection('Transactions') }}
           clearEditorRequest={() => setLiveIncomeRequest(undefined)} />}
         {section === 'Income' && !profile && <section className="dash-expenses">
           <p className="text-muted">Sign in to record and view income.</p>

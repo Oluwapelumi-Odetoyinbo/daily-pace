@@ -13,7 +13,8 @@ import {
 import { IncomeOverview } from './IncomeOverview'
 import { IncomeSourceDetails } from './IncomeSourceDetails'
 import { FundingPicker, exceedsFunding } from './FundingPicker'
-import { fundingLabel, recordedFunding, type FundingOption } from './fundingApi'
+import { fundingLabel, recordedFunding, type FundingOption, type FundingSource } from './fundingApi'
+import { FundingSourceDetail } from './FundingSourceDetail'
 import { OpeningFunds } from './OpeningFunds'
 import { readIncomeSource, type ExpenseSource } from './expenseSources'
 import { readRecord, readRecords, recordPath, saveRecord, type FinanceRecord, type RecordDraft, type RecordKind, type RecordPage, type RecordValues } from './recordApi'
@@ -26,7 +27,7 @@ const pageSize = 20
 type Preferences = { currency: Currency; timezone: string }
 type Editor = 'new' | FinanceRecord
 
-export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, transactions = false, kind: workspaceKind = 'expense', historyRequest = 0, financeRevision = 0, onRecordChange, filterRequest }: {
+export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, transactions = false, kind: workspaceKind = 'expense', historyRequest = 0, financeRevision = 0, onRecordChange, filterRequest, onViewLinkedExpenses }: {
   visible: boolean
   editorRequest?: { categoryId?: string }
   clearEditorRequest?: () => void
@@ -35,7 +36,8 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
   historyRequest?: number
   financeRevision?: number
   onRecordChange?: () => void
-  filterRequest?: { categoryId: string; from: string; to: string; currency: string; type: RecordKind; nonce: number } | null
+  filterRequest?: { categoryId?: string; from?: string; to?: string; currency?: string; type?: RecordKind; incomeSourceId?: string; nonce: number } | null
+  onViewLinkedExpenses?: (incomeId: string) => void
 }) {
   const headingId = useId()
   const editorId = useId()
@@ -57,6 +59,7 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
   const [requestedCategoryId, setRequestedCategoryId] = useState<string>()
   const [formVersion, setFormVersion] = useState(0)
   const [formCurrency, setFormCurrency] = useState<Currency>()
+  const [fundingDetail, setFundingDetail] = useState<FundingSource>()
   const [formDate, setFormDate] = useState<string>()
   const [sourceChoice, setSourceChoice] = useState<FundingOption | null>()
   const [formAmount, setFormAmount] = useState<string>()
@@ -157,10 +160,11 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
     handledFilter.current = filterRequest.nonce
     setFilters({
       ...emptyFilters,
-      From: filterRequest.from, To: filterRequest.to,
-      CategoryId: filterRequest.categoryId, Currency: filterRequest.currency,
-      Type: filterRequest.type,
+      From: filterRequest.from ?? '', To: filterRequest.to ?? '',
+      CategoryId: filterRequest.categoryId ?? '', Currency: filterRequest.currency ?? '',
+      Type: filterRequest.type ?? '', IncomeSourceId: filterRequest.incomeSourceId ?? '',
     })
+    setEditor(undefined)
     setPage(1)
   }, [filterRequest])
 
@@ -459,7 +463,8 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
           income={income} backLabel={transactions ? 'Transactions' : income ? 'Income' : 'Expenses'} pending={pending}
           notice={notice} error={editing ? '' : error}
           onBack={closeDetail} onEdit={() => { setEditorCollapsed(false); setEditing(true); setError(''); setFieldErrors({}) }}
-          onDelete={() => deleteExpense(existing)} />
+          onDelete={() => deleteExpense(existing)}
+          onOpenFunding={setFundingDetail} onViewLinkedExpenses={onViewLinkedExpenses} />
       ) : <>
       {setupError && !(editor && editorModal && !editorCollapsed) && <p className="auth-error" role="alert">{setupError}{' '}
         <button className="auth-text-action" type="button" onClick={() => setRevision(value => value + 1)}>Retry</button>
@@ -534,6 +539,9 @@ export function ExpenseWorkspace({ visible, editorRequest, clearEditorRequest, t
             ? `Resume ${kind}` : income ? 'Add income' : 'Add expense'}</button>
       )}
       </>}
+      {fundingDetail && <FundingSourceDetail source={fundingDetail} revision={financeRevision}
+        onClose={() => setFundingDetail(undefined)}
+        onViewLinkedExpenses={onViewLinkedExpenses ? id => { setFundingDetail(undefined); onViewLinkedExpenses(id) } : undefined} />}
       {editor && (editor === 'new' || editing) && (
         <div hidden={editorCollapsed}>
         <RecordEditor modal={editorModal} portal={editor === 'new' || editing} open={editorOpen} pending={pending} titleId={editorId} onClose={closeEditor}>
@@ -637,7 +645,7 @@ function RecordHistorySkeleton({ label }: { label: string }) {
   )
 }
 
-function ExpenseDetail({ headingId, record, category, sourceLabel, income = false, backLabel, pending, notice, error, onBack, onEdit, onDelete }: {
+function ExpenseDetail({ headingId, record, category, sourceLabel, income = false, backLabel, pending, notice, error, onBack, onEdit, onDelete, onOpenFunding, onViewLinkedExpenses }: {
   headingId: string
   record: FinanceRecord
   category?: Category
@@ -650,6 +658,8 @@ function ExpenseDetail({ headingId, record, category, sourceLabel, income = fals
   onBack: () => void
   onEdit: () => void
   onDelete: () => void
+  onOpenFunding?: (source: FundingSource) => void
+  onViewLinkedExpenses?: (incomeId: string) => void
 }) {
   const back = useRef<HTMLButtonElement>(null)
   useEffect(() => { back.current?.focus() }, [record.id])
@@ -689,11 +699,13 @@ function ExpenseDetail({ headingId, record, category, sourceLabel, income = fals
         </div>
       </div>
       {(hasFacts || paidFrom) && <dl className="expense-detail-facts">
-        {paidFrom && <div><dt>Paid from</dt><dd>{paidFrom}</dd></div>}
+        {paidFrom && <div><dt>Paid from</dt><dd>{record.funding?.source && onOpenFunding
+          ? <button type="button" className="funding-link" onClick={() => onOpenFunding(record.funding!.source!)}>{paidFrom}</button>
+          : paidFrom}</dd></div>}
         {showReceived && <div><dt>Received from</dt><dd>{receivedFrom}</dd></div>}
         {record.notes?.trim() && <div className="expense-detail-note"><dt>Notes</dt><dd>{record.notes}</dd></div>}
       </dl>}
-      {income && <IncomeSourceDetails key={record.id} id={record.id} />}
+      {income && <IncomeSourceDetails key={record.id} id={record.id} onViewLinkedExpenses={onViewLinkedExpenses} />}
       <div className="expense-detail-actions">
         <button className="welcome-action welcome-action-primary" type="button" disabled={pending} onClick={onEdit}>Edit {income ? 'income' : 'expense'}</button>
         <button className="expense-delete" type="button" disabled={pending} onClick={onDelete}>Delete {income ? 'income' : 'expense'}</button>

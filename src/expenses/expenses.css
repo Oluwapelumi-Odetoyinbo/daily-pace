@@ -407,3 +407,41 @@
 .expense-detail .income-source-summary > p { margin: 0; padding: .95rem 1.1rem; }
 .expense-detail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem 1.25rem; }
 .expense-detail-actions .expense-delete { min-height: 2.75rem; padding-inline: .2rem; }
+
+/* Funding source detail */
+.funding-detail { display: grid; gap: 1rem; padding: clamp(1rem, 4vw, 1.6rem); }
+.funding-detail-head { display: grid; gap: .2rem; }
+.funding-detail-head h2 { overflow-wrap: anywhere; }
+.funding-detail-head p { margin: 0; font-size: .875rem; }
+.funding-hero {
+  display: grid; gap: .15rem; padding: 1.1rem 1.15rem; border-radius: var(--radius-card);
+  background:
+    radial-gradient(ellipse at 100% 0%, #3d8f64 0%, transparent 52%),
+    linear-gradient(168deg, #1c4a36, #10281e 68%);
+  color: #f5faef;
+  box-shadow: 0 .85rem 1.8rem rgb(17 46 34 / 14%);
+}
+.funding-hero p { margin: 0; color: #d5e7d8; font-size: .875rem; font-weight: 650; }
+.funding-hero strong {
+  font: 750 clamp(1.75rem, 6vw, 2.15rem)/1.05 var(--font-display);
+  letter-spacing: -.04em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere;
+}
+.funding-hero span { color: #c4dcc9; font-size: .875rem; }
+.funding-allocation { display: grid; gap: .7rem; }
+.funding-bar { display: flex; gap: 2px; height: .55rem; border-radius: 999px; overflow: hidden; }
+.funding-bar span { flex-basis: 0; min-width: 3px; }
+.funding-bar span[data-segment="spent"], .funding-dot[data-segment="spent"] { background: light-dark(#d97a6e, #e89a8d); }
+.funding-bar span[data-segment="reserved"], .funding-dot[data-segment="reserved"] { background: light-dark(#e0aa3e, #eec27a); }
+.funding-bar span[data-segment="unallocated"], .funding-dot[data-segment="unallocated"] { background: light-dark(#2e7d4f, #87c995); }
+.funding-allocation dl { display: grid; gap: .5rem; margin: 0; font-size: .9375rem; }
+.funding-allocation dl div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .25rem .75rem; }
+.funding-allocation dt { display: flex; align-items: center; gap: .45rem; color: var(--pace-muted); }
+.funding-allocation dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.funding-allocation dd[data-negative] { color: light-dark(#a83820, #ffb9a8); }
+.funding-dot { width: .6rem; height: .6rem; border-radius: 50%; flex: none; }
+.funding-detail .text-muted { margin: 0; }
+button.funding-link {
+  padding: 0; border: 0; background: none; font: inherit; font-weight: 700;
+  color: var(--pace-leaf); text-align: start; cursor: pointer; overflow-wrap: anywhere;
+}
+button.funding-link:hover { text-decoration: underline; }

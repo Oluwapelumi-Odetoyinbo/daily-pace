@@ -28,6 +28,13 @@ export function parseFundingAmounts(text: string) {
   return parseExactDecimals(text, ['"amount"', '"spent"', '"remaining"', '"reserved"', '"unallocated"'])
 }
 
+export function readFundingSource(source: FundingSource, signal: AbortSignal) {
+  return accountRequest<FundingBalance>(
+    `/api/funding-sources/${encodeURIComponent(source.kind)}/${encodeURIComponent(source.id)}`,
+    { method: 'GET', signal, parse: parseFundingAmounts },
+  )
+}
+
 export function readOpeningFunds(page: number, signal: AbortSignal) {
   return accountRequest<{ items: FundingBalance[]; totalCount: number | string; pageSize: number | string }>(
     `${openingFundsPath}?page=${page}&pageSize=20`, { method: 'GET', signal, parse: parseFundingAmounts },
