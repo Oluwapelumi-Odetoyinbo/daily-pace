@@ -141,6 +141,7 @@ export const savingsContributionsPath = (id: string) => `${savingsPlanPath(id)}/
 const moneyFields = [
   '"targetAmount"', '"expectedContributionAmount"', '"initialSavedAmount"', '"totalSaved"',
   '"remainingToTarget"', '"suggestedContribution"', '"amount"', '"saved"',
+  '"initialSaved"', '"contributions"',
 ] as const
 
 function parseSavings(text: string): unknown {
@@ -181,6 +182,30 @@ export async function readAllSavingsPlans(kind: SavingsKind, signal: AbortSignal
     if (plans.length >= Number(result.totalCount)) return plans
     if (!result.items.length) throw new Error('Incomplete savings plan results')
   }
+}
+
+export type SavingsSummary = {
+  currency: Currency
+  totalSaved: string
+  initialSaved: string
+  contributions: string
+  planCount: number | string
+  activeCount: number | string
+  upcomingCount: number | string
+  overdueCount: number | string
+  completedCount: number | string
+  otherCurrenciesPresent: boolean
+}
+
+/**
+ * Currency-scoped totals across every plan (both types, completed included).
+ * Omit `currency` to let the backend apply the account preference.
+ */
+export function readSavingsSummary(currency: Currency | undefined, signal: AbortSignal) {
+  const query = currency ? `?${new URLSearchParams({ currency })}` : ''
+  return accountRequest<SavingsSummary>(`/api/savings/summary${query}`, {
+    method: 'GET', signal, parse: parseSavings,
+  })
 }
 
 export function readSavingsPlan(id: string, signal?: AbortSignal) {

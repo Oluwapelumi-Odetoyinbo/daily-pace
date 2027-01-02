@@ -13,11 +13,11 @@ import { accountRequest } from '../auth/session'
 import {
   addMoneyAmounts, createSavingsPlan, formatProgressPercent, formatReminderTime, frequencyLabel,
   humaniseSavingsValue, isZeroMoney, progressPercentOf, readAllSavingsPlans, readSavingsCalendar,
-  readSavingsContributions, readSavingsPlan, recordSavingsContribution, savingsFrequencies,
+  readSavingsContributions, readSavingsPlan, readSavingsSummary, recordSavingsContribution, savingsFrequencies,
   savingsKindLabels, savingsKindOf, savingsTypeWire, statusLabel, subtractMoneyAmounts,
   updateSavingsReminderTime,
   type SavingsCalendar, type SavingsContribution, type SavingsContributionDraft, type SavingsKind,
-  type SavingsPlan, type SavingsPlanDraft, type SavingsReminder,
+  type SavingsPlan, type SavingsPlanDraft, type SavingsReminder, type SavingsSummary,
 } from './savingsApi'
 import { SkeletonBar, SkeletonSection } from '../Skeleton'
 import './savings.css'
@@ -284,7 +284,11 @@ export function SavingsWorkspace({ visible, entryRequest, planRequest, onHeaderC
       )}
       {planEntryError && <p className="auth-error savings-notice" role="alert">{planEntryError}</p>}
       {screen.name === 'chooser' && (
-        <SavingsChooser onChoose={kind => setScreen({ name: 'category', kind })} />
+        <SavingsChooser
+          preferredCurrency={preferredCurrency}
+          preferencesSettled={Boolean(preferences || preferencesError)}
+          onChoose={kind => setScreen({ name: 'category', kind })}
+        />
       )}
       {screen.name === 'category' && (
         <SavingsCategory
@@ -320,7 +324,98 @@ export function SavingsWorkspace({ visible, entryRequest, planRequest, onHeaderC
   )
 }
 
-function SavingsChooser({ onChoose }: { onChoose: (kind: SavingsKind) => void }) {
+function SavingsSummaryCard({ preferredCurrency, preferencesSettled }: {
+  preferredCurrency?: Currency
+  preferencesSettled: boolean
+}) {
+  const [summary, setSummary] = useState<SavingsSummary>()
+  const [error, setError] = useState('')
+  const [revision, setRevision] = useState(0)
+
+  // The chooser remounts whenever the user returns to it (after creating a
+  // plan or recording a contribution), so fetching on mount keeps the
+  // summary fresh without a shared revision counter.
+  useEffect(() => {
+    if (!preferencesSettled) return
+    const controller = new AbortController()
+    setError('')
+    readSavingsSummary(preferredCurrency, controller.signal).then(value => {
+      if (!controller.signal.aborted) setSummary(value)
+    }).catch(failure => {
+      if (!controller.signal.aborted) {
+        setError(savingsFailure(failure, 'Your savings summary could not be loaded.'))
+      }
+    })
+    return () => controller.abort()
+  }, [preferredCurrency, preferencesSettled, revision])
+
+  if (error && !summary) {
+    return (
+      <p className="auth-error savings-notice" role="alert">
+        Savings summary unavailable. {error}{' '}
+        <button type="button" className="auth-text-action" onClick={() => setRevision(value => value + 1)}>
+          Retry
+        </button>
+      </p>
+    )
+  }
+  if (!summary) {
+    return (
+      <SkeletonSection label="Loading your savings summary…">
+        <article className="savings-total-card">
+          <SkeletonBar hero width="30%" height=".85rem" />
+          <SkeletonBar hero width="55%" height="2.3rem" radius=".6rem" />
+          <SkeletonBar hero width="70%" height=".8rem" />
+        </article>
+      </SkeletonSection>
+    )
+  }
+  // No plans yet: the chooser guidance below is the whole message, so a
+  // big zero card would only dominate an empty screen.
+  if (Number(summary.planCount) === 0) return null
+
+  const counts = [
+    { label: 'active', value: Number(summary.activeCount) || 0 },
+    { label: 'upcoming', value: Number(summary.upcomingCount) || 0 },
+    { label: 'overdue', value: Number(summary.overdueCount) || 0 },
+    { label: 'completed', value: Number(summary.completedCount) || 0 },
+  ].filter(item => item.value > 0)
+  const split = [
+    !isZeroMoney(summary.initialSaved)
+      && `${planMoney(summary.initialSaved, summary.currency)} already saved`,
+    !isZeroMoney(summary.contributions)
+      && `${planMoney(summary.contributions, summary.currency)} contributions`,
+  ].filter(Boolean).join(' · ')
+  return (
+    <article className="savings-summary" aria-label="Savings summary">
+      <p className="savings-summary-label">Total saved</p>
+      <p className="savings-summary-amount">{planMoney(summary.totalSaved, summary.currency)}</p>
+      {split && <p className="savings-summary-split">{split}</p>}
+      {(counts.length > 0 || summary.otherCurrenciesPresent) && (
+        <div className="savings-summary-foot">
+          {counts.length > 0 && (
+            <ul className="savings-summary-chips" aria-label="Plan status counts">
+              {counts.map(item => (
+                <li key={item.label} data-tone={item.label === 'overdue' ? 'overdue' : undefined}>
+                  {item.value} {item.label}
+                </li>
+              ))}
+            </ul>
+          )}
+          {summary.otherCurrenciesPresent && (
+            <p className="savings-summary-note">Other currencies not included.</p>
+          )}
+        </div>
+      )}
+    </article>
+  )
+}
+
+function SavingsChooser({ preferredCurrency, preferencesSettled, onChoose }: {
+  preferredCurrency?: Currency
+  preferencesSettled: boolean
+  onChoose: (kind: SavingsKind) => void
+}) {
   const options = [
     {
       kind: 'target' as const,
@@ -337,9 +432,7 @@ function SavingsChooser({ onChoose }: { onChoose: (kind: SavingsKind) => void })
   ]
   return (
     <div className="savings-chooser">
-      <p className="savings-lede">
-        Optional and independent — Daily Pace tracks what you record; it doesn’t hold your money.
-      </p>
+      <SavingsSummaryCard preferredCurrency={preferredCurrency} preferencesSettled={preferencesSettled} />
       <div className="savings-chooser-grid">
         {options.map(({ kind, icon: Icon, title, description }) => (
           <button
@@ -852,7 +945,8 @@ function CreateSavingsPlan({ kind, today, preferredCurrency, onCreated }: {
           </dl>
           <p className="savings-note">
             The financial details of this plan cannot be changed after it is created.
-            Only the reminder time can be adjusted later.
+            Only the reminder time can be adjusted later. Daily Pace only records
+            your savings — it doesn’t hold your money.
           </p>
           <div className="savings-actions">
             <button

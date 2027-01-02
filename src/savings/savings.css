@@ -48,9 +48,11 @@
   padding: 1.1rem 1.15rem;
   border: 0;
   border-radius: var(--radius-card);
-  background: var(--pace-surface);
-  box-shadow: 0 .45rem 1.3rem rgb(17 46 34 / 6%);
-  color: var(--pace-ink);
+  background:
+    radial-gradient(ellipse at 100% 0%, #3d8f64 0%, transparent 52%),
+    linear-gradient(168deg, #1c4a36, #10281e 68%);
+  box-shadow: 0 .85rem 1.8rem rgb(17 46 34 / 14%);
+  color: #f5faef;
   font: inherit;
   text-align: start;
   cursor: pointer;
@@ -545,3 +547,54 @@
 .savings-skeleton-category, .savings-skeleton-detail { display: grid; gap: .85rem; }
 .savings-skeleton-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
 .savings-skeleton-day { border-color: transparent; }
+
+/* Savings summary (chooser landing) — quiet card, one focal point */
+.savings-summary {
+  display: grid;
+  gap: .3rem;
+  align-content: start;
+  padding: 1.1rem 1.15rem;
+  border-radius: var(--radius-card);
+  background:
+    radial-gradient(ellipse at 100% 0%, #3d8f64 0%, transparent 52%),
+    linear-gradient(168deg, #1c4a36, #10281e 68%);
+  box-shadow: 0 .85rem 1.8rem rgb(17 46 34 / 14%);
+  color: #f5faef;
+}
+.savings-summary-label { margin: 0; color: #d5e7d8; font-size: .875rem; font-weight: 650; }
+.savings-summary-amount {
+  margin: 0;
+  font: 750 clamp(1.75rem, 6vw, 2.15rem)/1.05 var(--font-display);
+  letter-spacing: -.04em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.savings-summary-split { margin: 0; color: #c4dcc9; font-size: .875rem; line-height: 1.45; }
+.savings-summary-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem .8rem;
+  margin-top: .45rem;
+}
+.savings-summary-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.savings-summary-chips li {
+  padding: .28rem .65rem;
+  border-radius: 999px;
+  background: rgb(245 250 239 / 14%);
+  color: #e6f3e4;
+  font-size: .8125rem;
+  font-weight: 700;
+}
+.savings-summary-chips li[data-tone="overdue"] {
+  background: light-dark(#fbe9e2, #4a2c22);
+  color: light-dark(#a83820, #ffb9a8);
+}
+.savings-summary-note { margin: 0; color: #c4dcc9; font-size: .8125rem; }
