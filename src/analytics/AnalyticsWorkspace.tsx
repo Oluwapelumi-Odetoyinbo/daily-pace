@@ -1,5 +1,10 @@
 import { ArrowDownLeft, ArrowUpRight, ChevronRight } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ComponentProps } from 'react'
+import { Bar, BarChart, CartesianGrid, ReferenceLine, XAxis, YAxis } from 'recharts'
+import {
+  ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent,
+  type ChartConfig,
+} from '../components/ui/chart'
 import { failureMessage } from '../auth/accountFlows'
 import { accountRequest, ApiError } from '../auth/session'
 import { CategoryIcon } from '../CategoryPage'
@@ -7,7 +12,7 @@ import { calendarToday, currencies, formatExpenseAmount, type Currency } from '.
 import { SkeletonBar, SkeletonSection } from '../Skeleton'
 import {
   formatSignedAmount, minorUnits, readCategoryBreakdown, readFinanceSummary, readFinanceTrends,
-  relativeHeight, type AnalyticsFilters, type CategoryBreakdown, type CategoryType,
+  type AnalyticsFilters, type CategoryBreakdown, type CategoryType,
   type FinanceSummary, type FinanceTrends, type TrendInterval, type TrendItem,
 } from './analyticsApi'
 import './analytics.css'
@@ -74,6 +79,36 @@ function periodRange(item: TrendItem) {
   return item.periodStart === item.periodEnd
     ? formatDate(item.periodStart, true)
     : `${formatDate(item.periodStart)} – ${formatDate(item.periodEnd, true)}`
+}
+
+const trendsChartConfig = {
+  income: { label: 'Income', color: 'var(--chart-1)' },
+  expenses: { label: 'Expenses', color: 'var(--chart-2)' },
+} satisfies ChartConfig
+
+type TrendDatum = TrendItem & {
+  label: string
+  range: string
+  // Plot scale only, from exact minor units; every displayed figure
+  // comes from the original decimal strings on the item.
+  income: number
+  expenses: number
+}
+
+function compactAxisAmount(value: number, currency: Currency) {
+  const symbol = new Intl.NumberFormat('en-NG', { style: 'currency', currency })
+    .formatToParts(0).find(part => part.type === 'currency')?.value ?? currency
+  const absolute = Math.abs(value)
+  const compact = absolute >= 1_000_000
+    ? `${trimZeroes(absolute / 1_000_000)}m`
+    : absolute >= 1_000
+      ? `${trimZeroes(absolute / 1_000)}k`
+      : `${Math.round(absolute)}`
+  return `${value < 0 ? '−' : ''}${symbol}${compact}`
+}
+
+function trimZeroes(value: number) {
+  return value.toFixed(1).replace(/\.0$/, '')
 }
 
 function readError(failure: unknown) {
@@ -302,6 +337,13 @@ function SummaryCard({ summary, error, loading, onRetry }: {
   )
 }
 
+// Recharts hands the legend payload back in reverse series order;
+// flip it so Income reads before Expenses.
+function TrendsLegendContent(props: ComponentProps<typeof ChartLegendContent>) {
+  const payload = props.payload ? [...props.payload].reverse() : props.payload
+  return <ChartLegendContent {...props} payload={payload} className="analytics-chart-legend" />
+}
+
 function TrendsCard({ trends, error, loading, interval, intervalLocked, onIntervalChange, selectedPeriod, onSelectPeriod, onRetry }: {
   trends?: FinanceTrends
   error: string
@@ -314,13 +356,15 @@ function TrendsCard({ trends, error, loading, interval, intervalLocked, onInterv
   onRetry: () => void
 }) {
   const items = trends?.items ?? []
-  const maxUnits = items.reduce((max, item) => {
-    const income = minorUnits(item.totalIncome)
-    const expenses = minorUnits(item.totalExpenses)
-    return income > max ? income : expenses > max ? expenses : max
-  }, 0n)
   const selected = items.find(item => item.periodStart === selectedPeriod) ?? items.at(-1)
-  const labelEvery = Math.max(1, Math.ceil(items.length / 7))
+  const data = useMemo<TrendDatum[]>(() => items.map(item => ({
+    ...item,
+    label: periodLabel(item, interval),
+    range: periodRange(item),
+    income: Number(minorUnits(item.totalIncome)) / 100,
+    expenses: Number(minorUnits(item.totalExpenses)) / 100,
+  })), [items, interval])
+  const allZero = data.every(item => item.income === 0 && item.expenses === 0)
 
   return (
     <article className="analytics-card" data-refreshing={loading && trends ? true : undefined}>
@@ -342,32 +386,74 @@ function TrendsCard({ trends, error, loading, interval, intervalLocked, onInterv
         ) : (
           <>
             {error && <CardError message={error} onRetry={onRetry} />}
-            <p className="analytics-legend" aria-hidden="true">
-              <span data-kind="income" /> Income <span data-kind="expense" /> Expenses
-            </p>
-            <div className="analytics-chart" role="group" aria-label="Income and expenses by period">
-              {items.map((item, index) => {
-                const net = minorUnits(item.netRecordedAmount)
-                const label = `${periodRange(item)}: income ${formatExpenseAmount(item.totalIncome, trends.currency)}, `
-                  + `expenses ${formatExpenseAmount(item.totalExpenses, trends.currency)}, `
-                  + `recorded net ${formatSignedAmount(item.netRecordedAmount, trends.currency)}`
-                return (
-                  <button key={item.periodStart} type="button" className="analytics-column"
-                    aria-pressed={selected?.periodStart === item.periodStart}
-                    aria-label={label} title={label}
-                    onClick={() => onSelectPeriod(item.periodStart)}>
-                    <span className="analytics-bars" aria-hidden="true">
-                      <span data-kind="income" style={{ height: `${Math.max(relativeHeight(item.totalIncome, maxUnits), minorUnits(item.totalIncome) > 0n ? 3 : 0)}%` }} />
-                      <span data-kind="expense" style={{ height: `${Math.max(relativeHeight(item.totalExpenses, maxUnits), minorUnits(item.totalExpenses) > 0n ? 3 : 0)}%` }} />
-                    </span>
-                    <span className="analytics-net-dot" data-negative={net < 0n || undefined} aria-hidden="true" />
-                    <span className="analytics-column-label" aria-hidden="true">
-                      {index % labelEvery === 0 || index === items.length - 1 ? periodLabel(item, interval) : ''}
-                    </span>
-                  </button>
-                )
-              })}
-            </div>
+            <ChartContainer config={trendsChartConfig} className="analytics-chart"
+              role="img"
+              aria-label={`Bar chart of income and expenses by ${interval === 'day' ? 'day' : 'month'}`
+                + (selected
+                  ? `. Selected: ${periodRange(selected)}, income ${formatExpenseAmount(selected.totalIncome, trends.currency)}, `
+                    + `expenses ${formatExpenseAmount(selected.totalExpenses, trends.currency)}, `
+                    + `recorded net ${formatSignedAmount(selected.netRecordedAmount, trends.currency)}.`
+                  : '.')}>
+              <BarChart accessibilityLayer data={data}
+                margin={{ top: 4, right: 4, left: 0, bottom: 0 }}
+                barCategoryGap={data.length > 14 ? '12%' : '28%'}
+                barGap={data.length > 14 ? 1 : 3}
+                onClick={state => {
+                  const index = state?.activeTooltipIndex
+                  const datum = typeof index === 'number' ? data[index] : undefined
+                  if (datum) onSelectPeriod(datum.periodStart)
+                }}>
+                <CartesianGrid vertical={false} />
+                <XAxis dataKey="label" tickLine={false} axisLine={false} tickMargin={8}
+                  interval="preserveStartEnd" minTickGap={24} />
+                <YAxis tickLine={false} axisLine={false} width={52} tickMargin={2}
+                  domain={[0, allZero ? 1 : 'auto']}
+                  tickFormatter={(value: number) => compactAxisAmount(value, trends.currency)} />
+                <ChartTooltip cursor={{ fill: 'var(--dash-soft)' }}
+                  content={<ChartTooltipContent
+                    labelFormatter={(_label, payload) => {
+                      const datum = payload?.[0]?.payload as TrendDatum | undefined
+                      if (!datum) return null
+                      const negative = minorUnits(datum.netRecordedAmount) < 0n
+                      return (
+                        <span className="analytics-tooltip-head">
+                          {datum.range}
+                          <span data-negative={negative || undefined}>
+                            Net {formatSignedAmount(datum.netRecordedAmount, trends.currency)}
+                          </span>
+                        </span>
+                      )
+                    }}
+                    formatter={(_value, name, item) => {
+                      const datum = item.payload as TrendDatum
+                      const isIncome = name === 'income'
+                      return (
+                        <span className="analytics-tooltip-row">
+                          <span className="analytics-tooltip-swatch" aria-hidden="true"
+                            style={{ background: isIncome ? 'var(--color-income)' : 'var(--color-expenses)' }} />
+                          <span>{isIncome ? 'Income' : 'Expenses'}</span>
+                          <strong>
+                            {formatExpenseAmount(
+                              isIncome ? datum.totalIncome : datum.totalExpenses, trends.currency)}
+                          </strong>
+                        </span>
+                      )
+                    }} />} />
+                <ChartLegend verticalAlign="top" align="left"
+                  content={<TrendsLegendContent />} />
+                <ReferenceLine y={0} stroke="var(--dash-line)" />
+                <Bar dataKey="income" fill="var(--color-income)" radius={[4, 4, 0, 0]} maxBarSize={18}
+                  onClick={entry => {
+                    const datum = entry?.payload as TrendDatum | undefined
+                    if (datum) onSelectPeriod(datum.periodStart)
+                  }} />
+                <Bar dataKey="expenses" fill="var(--color-expenses)" radius={[4, 4, 0, 0]} maxBarSize={18}
+                  onClick={entry => {
+                    const datum = entry?.payload as TrendDatum | undefined
+                    if (datum) onSelectPeriod(datum.periodStart)
+                  }} />
+              </BarChart>
+            </ChartContainer>
             {selected && (
               <p className="analytics-period-detail" role="status">
                 <strong>{periodRange(selected)}</strong>

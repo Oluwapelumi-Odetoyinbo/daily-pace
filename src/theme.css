@@ -14,6 +14,21 @@
   --color-allowance: var(--pace-allowance);
   --color-on-allowance: #f5faef;
   --color-accent: var(--pace-primary);
+  /* shadcn/ui tokens, mapped onto the Daily Pace palette. Note
+     --color-muted above predates shadcn here and means muted text
+     (text-muted), so chart cursor fills are softened in analytics.css. */
+  --color-background: var(--pace-surface);
+  --color-foreground: var(--pace-ink);
+  --color-card: var(--pace-surface);
+  --color-card-foreground: var(--pace-ink);
+  --color-popover: var(--pace-surface);
+  --color-popover-foreground: var(--pace-ink);
+  --color-muted-foreground: var(--pace-muted);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
   --radius-control: 0.75rem;
   --radius-card: 1.5rem;
   --radius-action: 1.5rem;
@@ -29,6 +44,12 @@
   --pace-primary: #9fe870;
   --pace-leaf: #245d3b;
   --pace-allowance: #172e20;
+  /* shadcn chart palette: income green, expense salmon, then accents. */
+  --chart-1: #2e7d4f;
+  --chart-2: #d97a6e;
+  --chart-3: #e99b45;
+  --chart-4: #4b96c0;
+  --chart-5: #8570cb;
 }
 
 @layer base {
@@ -50,5 +71,10 @@
     --pace-border: #73846f;
     --pace-leaf: #b8ed9c;
     --pace-allowance: #243b28;
+    --chart-1: #87c995;
+    --chart-2: #e89a8d;
+    --chart-3: #f0b269;
+    --chart-4: #7ab8d9;
+    --chart-5: #a99ae0;
   }
 }

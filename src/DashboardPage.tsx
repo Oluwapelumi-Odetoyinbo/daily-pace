@@ -4,7 +4,7 @@ import {
   PieChart, Plus, ShieldCheck, Smartphone, Gift, Heart, ShoppingCart, Trash2, UserRound, Utensils, Wallet, Wifi, X,
   type LucideIcon,
 } from 'lucide-react'
-import { Fragment, type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, lazy, Suspense, type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import './dashboard.css'
 import { accountRequest, signOut as endSession, type AccountProfile } from './auth/session'
@@ -20,7 +20,12 @@ import { NotificationsWorkspace, type NotificationAction, type NotificationsHead
 import { readUnreadBadge, type UnreadBadge } from './notifications/notificationsApi'
 import { markPushReregistrationPending, preparePush, reconcilePush } from './notifications/push'
 import { RemindersWorkspace } from './reminders/RemindersWorkspace'
-import { AnalyticsWorkspace, type AnalyticsDrillDown } from './analytics/AnalyticsWorkspace'
+import type { AnalyticsDrillDown } from './analytics/AnalyticsWorkspace'
+
+// Analytics carries Recharts (via the shadcn chart component), so it is
+// code-split and only loaded once the user first opens Insights.
+const AnalyticsWorkspace = lazy(() =>
+  import('./analytics/AnalyticsWorkspace').then(module => ({ default: module.AnalyticsWorkspace })))
 
 const categories = { Food: Utensils, Transport: Car, Gifts: Gift, Health: Heart, Groceries: ShoppingCart, 'Airtime & Data': Wifi, Other: CreditCard }
 type Category = keyof typeof categories
@@ -131,6 +136,12 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
   const [transactionFilterRequest, setTransactionFilterRequest] = useState<(AnalyticsDrillDown & { nonce: number }) | null>(null)
   const [homeSourceId, setHomeSourceId] = useState('')
   const [financeRevision, setFinanceRevision] = useState(0)
+  // Keep Analytics mounted (state preserved) after its first visit, but
+  // do not load its chunk before then.
+  const [analyticsMounted, setAnalyticsMounted] = useState(false)
+  useEffect(() => {
+    if (section === 'Insights') setAnalyticsMounted(true)
+  }, [section])
   const [liveIncomeRequest, setLiveIncomeRequest] = useState<{ categoryId?: string }>()
   const [savingsEntryRequest, setSavingsEntryRequest] = useState(0)
   const [savingsHeader, setSavingsHeader] = useState<SavingsHeader | null>(null)
@@ -664,8 +675,14 @@ export function DashboardPage({ profile }: { profile?: AccountProfile }) {
             <ExpenseList expenses={expenses} money={formatMoney} />
           </section>
         )}
-        {profile && <AnalyticsWorkspace visible={section === 'Insights'} financeRevision={financeRevision}
-          onDrillDown={request => { setTransactionFilterRequest({ ...request, nonce: Date.now() }); selectSection('Transactions') }} />}
+        {profile && (section === 'Insights' || analyticsMounted) && (
+          <Suspense fallback={section === 'Insights'
+            ? <section className="dash-expenses"><p className="text-muted" role="status">Loading Analytics…</p></section>
+            : null}>
+            <AnalyticsWorkspace visible={section === 'Insights'} financeRevision={financeRevision}
+              onDrillDown={request => { setTransactionFilterRequest({ ...request, nonce: Date.now() }); selectSection('Transactions') }} />
+          </Suspense>
+        )}
         {profile && <ExpenseWorkspace kind="income" visible={section === 'Income'} editorRequest={liveIncomeRequest} financeRevision={financeRevision} onRecordChange={refreshFinance}
           clearEditorRequest={() => setLiveIncomeRequest(undefined)} />}
         {section === 'Income' && !profile && <section className="dash-expenses">

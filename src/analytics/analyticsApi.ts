@@ -95,11 +95,3 @@ export function formatSignedAmount(amount: string, currency: Currency) {
   const formatted = formatExpenseAmount(absolute, currency)
   return units < 0n ? `−${formatted}` : formatted
 }
-
-/** Bar height as a percentage of the largest value, from exact units. */
-export function relativeHeight(amount: string, maxUnits: bigint) {
-  if (maxUnits <= 0n) return 0
-  const units = minorUnits(amount)
-  const absolute = units < 0n ? -units : units
-  return Number((absolute * 10_000n) / maxUnits) / 100
-}
